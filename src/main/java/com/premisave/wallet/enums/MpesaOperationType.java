@@ -10,5 +10,7 @@ public enum MpesaOperationType {
     ACCOUNT_BALANCE,
     TRANSACTION_STATUS,
     REVERSAL,
-    B2C_POCHI
+    B2C_POCHI,
+    /** What Safaricom posted to the Pull Transactions callback. Saved so the app can show it. */
+    PULL_TRANSACTIONS
 }

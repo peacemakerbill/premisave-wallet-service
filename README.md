@@ -1674,3 +1674,81 @@ Spring Boot microservice · Java fintech backend · digital wallet API Java · m
 <p align="center">
   <sub>Made in Nairobi, Kenya · <a href="https://github.com/peacemakerbill">@peacemakerbill</a></sub>
 </p>
+
+## Admin settings
+
+Administrators can change this service's addresses and limits, and switch its features on and off, from the app (Settings, then Services and environment) instead of editing `.env`. A value saved there is stored in the `runtime_settings` collection of this service's database and **wins over `.env`** until it is reset. Reset removes the saved value and `.env` applies again.
+
+| What | How |
+| --- | --- |
+| List the settings | `GET /admin/settings` (admin only) |
+| Change one | `PUT /admin/settings/{key}` with `{"value": "..."}` |
+| Back to `.env` | `DELETE /admin/settings/{key}` |
+
+How a change reaches the running service:
+
+- **Feature switches** apply at once. The request filter reads them on every request and answers `503` with `code: FEATURE_DISABLED` and a message the app shows.
+- **Settings marked live** apply at once where the service binds them with `@ConfigurationProperties` and Spring Cloud is on the classpath (the services other than auth). Anything else applies after the service restarts. The app marks those rows "Restart needed" until then.
+- Saved values are read from the database **before any bean is built** (`RuntimeSettingsBootListener`), so after a restart every `@Value` and configuration class sees them. If the database cannot be read at start up the service starts with its `.env` values.
+
+Passwords, secrets, API keys and database addresses are deliberately **not** settings. They stay in `.env` or the deployment's secret store.
+
+### Settings in this service
+
+| Setting | Key | `.env` variable | Applies |
+| --- | --- | --- | --- |
+| Platform environment | `premisave.environment` | `APP_ENV` | at once |
+| M-Pesa environment | `mpesa.daraja.environment` | `MPESA_ENV` | at once |
+| Web app address | `frontend.url` | `FRONTEND_URL` | after restart |
+| Auth service address | `auth.service.url` | `AUTH_SERVICE_URL` | after restart |
+| Developer service address | `commercial.events.developer-service-url` | `DEVELOPER_SERVICE_URL` | after restart |
+| STK push callback | `mpesa.daraja.callback-url` | `MPESA_CALLBACK_URL` | at once |
+| C2B validation | `mpesa.daraja.c2b.validation-url` | `MPESA_C2B_VALIDATION_URL` | at once |
+| C2B confirmation | `mpesa.daraja.c2b.confirmation-url` | `MPESA_C2B_CONFIRMATION_URL` | at once |
+| B2C result | `mpesa.daraja.b2c.result-url` | `MPESA_B2C_RESULT_URL` | at once |
+| B2C timeout | `mpesa.daraja.b2c.queue-timeout-url` | `MPESA_B2C_TIMEOUT_URL` | at once |
+| B2B result | `mpesa.daraja.b2b.result-url` | `MPESA_B2B_RESULT_URL` | at once |
+| B2B timeout | `mpesa.daraja.b2b.queue-timeout-url` | `MPESA_B2B_TIMEOUT_URL` | at once |
+| Transaction status result | `mpesa.daraja.transaction-status.result-url` | `MPESA_STATUS_RESULT_URL` | at once |
+| Transaction status timeout | `mpesa.daraja.transaction-status.queue-timeout-url` | `MPESA_STATUS_TIMEOUT_URL` | at once |
+| Account balance result | `mpesa.daraja.account-balance.result-url` | `MPESA_BALANCE_RESULT_URL` | at once |
+| Account balance timeout | `mpesa.daraja.account-balance.queue-timeout-url` | `MPESA_BALANCE_TIMEOUT_URL` | at once |
+| Reversal result | `mpesa.daraja.reversal.result-url` | `MPESA_REVERSAL_RESULT_URL` | at once |
+| Reversal timeout | `mpesa.daraja.reversal.queue-timeout-url` | `MPESA_REVERSAL_TIMEOUT_URL` | at once |
+| Pochi result | `mpesa.daraja.b2-pochi.result-url` | `MPESA_POCHI_RESULT_URL` | at once |
+| Pochi timeout | `mpesa.daraja.b2-pochi.queue-timeout-url` | `MPESA_POCHI_TIMEOUT_URL` | at once |
+| Pull transactions callback | `mpesa.daraja.pull-transactions.callback-url` | `MPESA_PULL_CALLBACK_URL` | at once |
+| Smallest payout to a phone (KES) | `mpesa.daraja.b2c.min-amount` | none | at once |
+| Largest payout to a phone (KES) | `mpesa.daraja.b2c.max-amount` | none | at once |
+| Smallest payment to a business (KES) | `mpesa.daraja.b2b.min-amount` | none | at once |
+| Largest payment to a business (KES) | `mpesa.daraja.b2b.max-amount` | none | at once |
+| Smallest Pochi payment (KES) | `mpesa.daraja.b2-pochi.min-amount` | none | at once |
+| Largest Pochi payment (KES) | `mpesa.daraja.b2-pochi.max-amount` | none | at once |
+| Stripe return address | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | after restart |
+| Stripe refresh address | `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | after restart |
+| PayPal return address | `paypal.return-url` | `PAYPAL_RETURN_URL` | after restart |
+| PayPal cancel address | `paypal.cancel-url` | `PAYPAL_CANCEL_URL` | after restart |
+| Flutterwave redirect address | `flutterwave.redirect-url` | `FLUTTERWAVE_REDIRECT_URL` | after restart |
+| Crypto callback | `nowpayments.callback-url` | `NOWPAYMENTS_CALLBACK_URL` | after restart |
+| Crypto provider address | `nowpayments.base-url` | `NOWPAYMENTS_BASE_URL` | after restart |
+| Payments API M-Pesa callback address | `commercial.mpesa.callback-base-url` | `COMMERCIAL_MPESA_CALLBACK_BASE_URL` | after restart |
+| Checkout page address | `commercial.links.checkout-base-url` | `COMMERCIAL_LINKS_CHECKOUT_BASE_URL` | after restart |
+| Sandbox checkout page address | `commercial.links.sandbox-checkout-base-url` | `COMMERCIAL_LINKS_SANDBOX_CHECKOUT_BASE_URL` | after restart |
+| Deposits (feature switch) | `feature.deposits` | none, on unless switched off | at once |
+| Withdrawals (feature switch) | `feature.withdrawals` | none, on unless switched off | at once |
+| Transfers between wallets (feature switch) | `feature.transfers` | none, on unless switched off | at once |
+| Stripe cards and accounts (feature switch) | `feature.stripe` | none, on unless switched off | at once |
+| PayPal (feature switch) | `feature.paypal` | none, on unless switched off | at once |
+| Flutterwave (feature switch) | `feature.flutterwave` | none, on unless switched off | at once |
+| Live payments API (feature switch) | `feature.commercial-live` | none, on unless switched off | at once |
+| Sandbox payments API (feature switch) | `feature.commercial-sandbox` | none, on unless switched off | at once |
+
+### Environment and the C2B simulator
+
+`APP_ENV` (`premisave.environment`) names the deployment: `development`, `sandbox`, `staging` or `production`. When it is empty the M-Pesa environment decides: a sandbox Daraja means a test deployment, anything else is treated as production.
+
+The **C2B payment simulator** (`POST /payments/mpesa/c2b/simulate`) works only when the deployment is not production **and** M-Pesa is set to sandbox, because Safaricom only offers the call there. It is also limited to the `ADMIN`, `FINANCE` and `OPERATIONS` roles; before this it was open to any signed in user. `GET /admin/wallet/environment` tells the app which tools the deployment allows, and the app hides the simulator in production.
+
+### M-Pesa answers that arrive later
+
+Account balance, transaction status and reversal return an acknowledgement at once. Safaricom sends the real answer to the result callback, and the service stores it on the `MpesaOperation` (`GET /admin/wallet/mpesa/operations/{conversationId}`). The app polls that record every few seconds after the call and shows the answer on the same screen. Pulled transactions that Safaricom posts to the pull callback are now saved as an operation of type `PULL_TRANSACTIONS` so they show in the app as well as in the log.

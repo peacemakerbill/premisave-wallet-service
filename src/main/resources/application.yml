@@ -574,3 +574,9 @@ commercial:
   #     MOBILE_MONEY: { percent-bps: 200, flat-cents: 0, min-cents: 10 }
   #   payout:
   #     MOBILE_MONEY: { percent-bps: 100, flat-cents: 20 }
+
+# Which deployment this is: development, sandbox, staging or production. Testing tools such as the C2B simulator
+# are switched off in production. Leave empty to derive it from MPESA_ENV (sandbox means a test deployment).
+# An administrator can change it from the app, which then overrides this value.
+premisave:
+  environment: ${APP_ENV:}

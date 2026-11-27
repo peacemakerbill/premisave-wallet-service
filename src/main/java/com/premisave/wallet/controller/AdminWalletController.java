@@ -1,5 +1,6 @@
 package com.premisave.wallet.controller;
 
+import com.premisave.wallet.config.PlatformEnvironment;
 import com.premisave.wallet.dto.*;
 import com.premisave.wallet.entity.Disbursement;
 import com.premisave.wallet.entity.MpesaOperation;
@@ -36,6 +37,15 @@ public class AdminWalletController {
     private final MpesaOperationsService mpesaOperationsService;
     private final PullTransactionService pullTransactionService;
     private final MpesaService mpesaService;
+    private final PlatformEnvironment platformEnvironment;
+
+    // ==================== ENVIRONMENT ====================
+
+    /** Which deployment this is, and which testing tools it allows. The app hides the C2B simulator when it is production. */
+    @GetMapping("/environment")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> environment() {
+        return ResponseEntity.ok(ApiResponse.success("Environment", platformEnvironment.describe()));
+    }
 
     // ==================== WALLET MANAGEMENT ====================
 

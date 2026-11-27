@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.premisave.wallet.client.AuthServiceClient;
 import com.premisave.wallet.config.MpesaConfig;
+import com.premisave.wallet.config.PlatformEnvironment;
 import com.premisave.wallet.dto.MpesaC2BCallbackRequest;
 import com.premisave.wallet.entity.Deposit;
 import com.premisave.wallet.entity.Wallet;
@@ -33,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 public class MpesaC2BService {
 
     private final MpesaConfig config;
+    private final PlatformEnvironment platform;
     private final MpesaService mpesaService;   // reuse getAccessToken() + normalizePhone()
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
@@ -253,10 +255,11 @@ public class MpesaC2BService {
      * exercise the full C2B flow end-to-end without a real phone, since
      * Daraja's sandbox has no live MSISDNs.
      *
-     * HARD-BLOCKED outside sandbox (config.getEnvironment() != "sandbox")
-     * — Safaricom does not expose this endpoint in production at all, but
-     * we still guard it here defensively so a misconfigured environment
-     * can't silently attempt it.
+     * HARD-BLOCKED in production (see PlatformEnvironment.c2bSimulatorAllowed):
+     * it runs in development, sandbox and staging, and only while Daraja is
+     * the sandbox. Safaricom does not expose this endpoint in production at
+     * all, but we still guard it here defensively so a misconfigured
+     * environment can't silently attempt it.
      *
      * Prerequisites for this to actually complete the flow:
      *   1. registerUrls() has already been called successfully, so
@@ -274,10 +277,8 @@ public class MpesaC2BService {
      *                      mpesaPhoneNumber to pass validation
      */
     public Map<String, Object> simulateC2BPayment(String amount, String msisdn, String billRefNumber) {
-        if (!"sandbox".equalsIgnoreCase(config.getEnvironment())) {
-            throw new IllegalStateException(
-                    "C2B simulate is a sandbox-only testing tool and is disabled because "
-                            + "mpesa.daraja.environment=" + config.getEnvironment());
+        if (!platform.c2bSimulatorAllowed()) {
+            throw new IllegalStateException(platform.c2bSimulatorBlockedReason());
         }
 
         if (billRefNumber == null || billRefNumber.isBlank()) {

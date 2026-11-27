@@ -1,9 +1,11 @@
 package com.premisave.wallet.controller;
 
+import com.premisave.wallet.config.PlatformEnvironment;
 import com.premisave.wallet.dto.ApiResponse;
 import com.premisave.wallet.service.MpesaC2BService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,6 +31,7 @@ import java.util.Map;
 public class MpesaC2BController {
 
     private final MpesaC2BService c2bService;
+    private final PlatformEnvironment platform;
 
     /**
      * One-time registration — call this endpoint manually (or on startup)
@@ -71,6 +74,10 @@ public class MpesaC2BController {
      */
     @PostMapping("/simulate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> simulate(@RequestBody Map<String, String> body) {
+        if (!platform.c2bSimulatorAllowed()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(platform.c2bSimulatorBlockedReason()));
+        }
         String amount = body.get("amount");
         String msisdn = body.get("msisdn");
         String billRefNumber = body.get("billRefNumber");

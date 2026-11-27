@@ -141,6 +141,11 @@ public class SecurityConfig {
                 .requestMatchers("/payments/mpesa/c2b/register-urls")
                     .hasAnyRole("ADMIN", "OPERATIONS")
 
+                // The simulator is a staff testing tool. It is switched off in production by
+                // PlatformEnvironment, and no customer may call it in any environment.
+                .requestMatchers("/payments/mpesa/c2b/simulate")
+                    .hasAnyRole("ADMIN", "FINANCE", "OPERATIONS")
+
                 // ── 5. Authenticated users ─────────────────────────────────
                 .requestMatchers(
                     "/system/test-token",

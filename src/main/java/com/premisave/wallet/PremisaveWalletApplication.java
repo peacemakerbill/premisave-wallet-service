@@ -1,5 +1,6 @@
 package com.premisave.wallet;
 
+import com.premisave.wallet.settings.RuntimeSettingsBootListener;
 import io.github.cdimascio.dotenv.Dotenv;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -27,6 +28,12 @@ public class PremisaveWalletApplication {
         Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
         dotenv.entries().forEach(entry -> System.setProperty(entry.getKey(), entry.getValue()));
 
-        SpringApplication.run(PremisaveWalletApplication.class, args);
+        SpringApplication application = new SpringApplication(PremisaveWalletApplication.class);
+
+        // Puts the settings saved from the admin screens in front of .env before any bean is built.
+
+        application.addListeners(new RuntimeSettingsBootListener());
+
+        application.run(args);
     }
 }

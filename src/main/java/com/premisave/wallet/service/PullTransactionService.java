@@ -3,10 +3,14 @@ package com.premisave.wallet.service;
 import com.premisave.wallet.dto.PullTransactionRecord;
 import com.premisave.wallet.dto.PullTransactionResponse;
 import com.premisave.wallet.entity.Deposit;
+import com.premisave.wallet.entity.MpesaOperation;
 import com.premisave.wallet.entity.Wallet;
 import com.premisave.wallet.enums.Currency;
 import com.premisave.wallet.enums.DepositStatus;
+import com.premisave.wallet.enums.DisbursementStatus;
+import com.premisave.wallet.enums.MpesaOperationType;
 import com.premisave.wallet.repository.DepositRepository;
+import com.premisave.wallet.repository.MpesaOperationRepository;
 import com.premisave.wallet.repository.TransactionRepository;
 import com.premisave.wallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -32,6 +39,7 @@ public class PullTransactionService {
     private final ExchangeRateService exchangeRateService;
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
+    private final MpesaOperationRepository operationRepository;
 
     // ─── Registration (one-time per shortcode) ──────────────────────────────
 
@@ -149,9 +157,58 @@ public class PullTransactionService {
             }
             log.info("Pull Transactions callback reconciled: recovered={} duplicates={} unmatched={}",
                     recovered, duplicates, unmatched);
+            recordCallback(true, "Safaricom sent " + records.size() + " transaction(s): " + recovered
+                    + " credited, " + duplicates + " already known, " + unmatched + " without a matching wallet.",
+                    summarise(records, recovered, duplicates, unmatched));
         } catch (Exception e) {
             log.error("Failed to parse/reconcile Pull Transactions callback payload — raw payload logged above", e);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("rawPayload", rawPayload != null && rawPayload.length() > 4000 ? rawPayload.substring(0, 4000) : rawPayload);
+            recordCallback(false, "The Pull Transactions callback could not be read: " + e.getMessage(), data);
         }
+    }
+
+    /**
+     * Saves what the callback carried as an M-Pesa operation, so it shows in the app next to the balance and status
+     * answers. Before this the callback only reached the log.
+     */
+    private void recordCallback(boolean success, String description, Map<String, Object> data) {
+        try {
+            MpesaOperation op = new MpesaOperation();
+            op.setType(MpesaOperationType.PULL_TRANSACTIONS);
+            op.setInitiatedBy("safaricom-callback");
+            op.setStatus(success ? DisbursementStatus.SUCCESS : DisbursementStatus.FAILED);
+            op.setResultCode(success ? "0" : "ERROR");
+            op.setResultDesc(description);
+            op.setResultData(data);
+            operationRepository.save(op);
+        } catch (RuntimeException e) {
+            log.warn("The Pull Transactions callback result could not be saved: {}", e.getMessage());
+        }
+    }
+
+    private Map<String, Object> summarise(List<PullTransactionRecord> records, int recovered, int duplicates, int unmatched) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("received", records.size());
+        data.put("recovered", recovered);
+        data.put("duplicates", duplicates);
+        data.put("unmatched", unmatched);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (PullTransactionRecord r : records) {
+            if (rows.size() >= 50) {
+                break;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("transactionId", r.getTransactionId());
+            row.put("date", r.getTrxDate());
+            row.put("phone", r.getMsisdn());
+            row.put("type", r.getTransactionType());
+            row.put("amount", r.getAmount());
+            row.put("reference", r.getBillReference());
+            rows.add(row);
+        }
+        data.put("transactions", rows);
+        return data;
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
