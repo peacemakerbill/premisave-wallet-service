@@ -1474,6 +1474,18 @@
           "description": "Suppresses hostname resolution warnings from Spring Cloud."
         }
       ]
+    },
+    {
+      "name": "email.support",
+      "type": "java.lang.String",
+      "description": "Support address shown in the footer of every email. The same SUPPORT_EMAIL setting the auth service uses.",
+      "defaultValue": "thepeacemakerske@gmail.com"
+    },
+    {
+      "name": "premisave.environment",
+      "type": "java.lang.String",
+      "description": "Which deployment this is: development, sandbox, staging or production. The C2B payment simulator is refused in production. Set with APP_ENV.",
+      "defaultValue": "development"
     }
   ]
 }
