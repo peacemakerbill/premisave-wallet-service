@@ -1280,6 +1280,18 @@
       "type": "java.lang.Boolean",
       "description": "Refuse reads and writes unless mount-path is really a mounted share, so a dropped VPN or NAS never sends documents to the local disk. Env: STORAGE_NETWORK_REQUIRE_MOUNT.",
       "defaultValue": true
+    },
+    {
+      "name": "email.support",
+      "type": "java.lang.String",
+      "description": "Support address shown in the footer of every email. The same SUPPORT_EMAIL setting the auth service uses.",
+      "defaultValue": "thepeacemakerske@gmail.com"
+    },
+    {
+      "name": "premisave.environment",
+      "type": "java.lang.String",
+      "description": "Which deployment this is: development, sandbox, staging or production. The C2B payment simulator is refused in production. Set with APP_ENV.",
+      "defaultValue": "development"
     }
   ],
   "hints": [
@@ -1474,18 +1486,6 @@
           "description": "Suppresses hostname resolution warnings from Spring Cloud."
         }
       ]
-    },
-    {
-      "name": "email.support",
-      "type": "java.lang.String",
-      "description": "Support address shown in the footer of every email. The same SUPPORT_EMAIL setting the auth service uses.",
-      "defaultValue": "thepeacemakerske@gmail.com"
-    },
-    {
-      "name": "premisave.environment",
-      "type": "java.lang.String",
-      "description": "Which deployment this is: development, sandbox, staging or production. The C2B payment simulator is refused in production. Set with APP_ENV.",
-      "defaultValue": "development"
     }
   ]
 }
