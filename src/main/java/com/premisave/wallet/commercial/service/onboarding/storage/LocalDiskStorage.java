@@ -104,6 +104,7 @@ public class LocalDiskStorage implements DocumentStorage {
         try {
             return Files.readAllBytes(file);
         } catch (NoSuchFileException e) {
+            log.warn("Stored document {} is not on disk. Looked for {}. Check that STORAGE_ROOT is the folder the file was uploaded to.", fileId, file);
             throw CommercialException.notFound("Stored document");
         } catch (IOException e) {
             log.warn("Could not read document {} from {}: {}", fileId, root, e.getMessage());
@@ -131,10 +132,12 @@ public class LocalDiskStorage implements DocumentStorage {
 
     private Path resolve(String fileId) {
         if (fileId == null || !ID.matcher(fileId).matches() || fileId.contains("..")) {
+            log.warn("Stored document id '{}' is not a valid file id for the document folder {}", fileId, root);
             throw CommercialException.notFound("Stored document");
         }
         Path file = root.resolve(fileId).normalize();
         if (!file.startsWith(root)) {
+            log.warn("Stored document id '{}' points outside the document folder {}", fileId, root);
             throw CommercialException.notFound("Stored document");
         }
         return file;
