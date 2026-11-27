@@ -1748,7 +1748,20 @@ Passwords, secrets, API keys and database addresses are deliberately **not** set
 
 `APP_ENV` (`premisave.environment`) names the deployment: `development`, `sandbox`, `staging` or `production`. When it is empty the M-Pesa environment decides: a sandbox Daraja means a test deployment, anything else is treated as production.
 
-The **C2B payment simulator** (`POST /payments/mpesa/c2b/simulate`) works only when the deployment is not production **and** M-Pesa is set to sandbox, because Safaricom only offers the call there. It is also limited to the `ADMIN`, `FINANCE` and `OPERATIONS` roles; before this it was open to any signed in user. `GET /admin/wallet/environment` tells the app which tools the deployment allows, and the app hides the simulator in production.
+The **C2B payment simulator** (`POST /payments/mpesa/c2b/simulate`) works only when the deployment is not production **and** M-Pesa is set to sandbox, because Safaricom only offers the call there. It is also limited to the `ADMIN`, `FINANCE` and `OPERATIONS` roles; before this it was open to any signed in user. `GET /admin/wallet/environment` tells the app which tools the deployment allows (`c2bSimulatorAllowed`, `localSimulationAllowed` and a plain reason for each one that is off). In production the app lists the simulator but says why it is switched off.
+
+The simulate call also takes `mode`. `SAFARICOM` asks the Daraja sandbox to call this service, which needs the callback links registered and reachable from the internet. `LOCAL` runs this service's own account check and confirmation with a made-up `SIM…` receipt number and calls nobody, so it works on a laptop. It is allowed whenever the deployment is not production, whatever M-Pesa is set to, and it **credits the wallet for real**, so use it on test data. Without a `mode`, Safaricom is used where it is offered and `LOCAL` otherwise.
+
+### Callbacks in the app
+
+Every callback and webhook a provider posts to this service is saved as a `CallbackEvent` (collection `callback_events`, removed after 30 days) together with the answer the service gave: the M-Pesa C2B validation and confirmation, STK, payout, business payment, balance, transaction status, reversal, Pochi and pull results and timeouts, and the Stripe, PayPal, Flutterwave, crypto and commercial rail webhooks. A simulated payment saves its two steps the same way, marked `SIMULATED`. The body is kept up to 16,000 characters.
+
+| Call | Answer |
+|---|---|
+| `GET /admin/wallet/callbacks` | Newest first, `{content: [...]}` without the bodies. Filters: `provider`, `kind` (a prefix such as `C2B`), `outcome`, `source` (`PROVIDER` or `SIMULATED`), `q` (a word in the body or note, such as a receipt, phone number or conversation id), `since` (an instant) and `size` (up to 200). |
+| `GET /admin/wallet/callbacks/{id}` | One callback with its parsed `payload` and `response`. |
+
+Open to ADMIN, FINANCE and OPERATIONS. The app shows them on the Callbacks tab of Finance, and under Account balance, Transaction status and Simulate it lists the callbacks that carry the conversation id or receipt number of that request as they arrive, so nobody has to read the log.
 
 ### M-Pesa answers that arrive later
 

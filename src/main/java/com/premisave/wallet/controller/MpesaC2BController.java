@@ -74,13 +74,26 @@ public class MpesaC2BController {
      */
     @PostMapping("/simulate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> simulate(@RequestBody Map<String, String> body) {
+        String amount = body.get("amount");
+        String msisdn = body.get("msisdn");
+        String billRefNumber = body.get("billRefNumber");
+
+        // mode LOCAL runs this service's own validation and confirmation and calls nobody. SAFARICOM asks Safaricom's sandbox
+        // to call us. Without a mode, Safaricom is used where it is offered and LOCAL otherwise.
+        String mode = body.get("mode") == null ? "" : body.get("mode").trim().toUpperCase();
+        boolean local = "LOCAL".equals(mode) || (!"SAFARICOM".equals(mode) && !platform.c2bSimulatorAllowed());
+        if (local) {
+            if (!platform.localSimulationAllowed()) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error(platform.localSimulationBlockedReason()));
+            }
+            Map<String, Object> done = c2bService.simulateLocally(amount, msisdn, billRefNumber);
+            return ResponseEntity.ok(ApiResponse.success((String) done.getOrDefault("message", "Simulated"), done));
+        }
         if (!platform.c2bSimulatorAllowed()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(platform.c2bSimulatorBlockedReason()));
         }
-        String amount = body.get("amount");
-        String msisdn = body.get("msisdn");
-        String billRefNumber = body.get("billRefNumber");
 
         Map<String, Object> result = c2bService.simulateC2BPayment(amount, msisdn, billRefNumber);
         String friendlyMessage = (String) result.getOrDefault(

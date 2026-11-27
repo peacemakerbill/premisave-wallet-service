@@ -51,6 +51,20 @@ public class PlatformEnvironment {
         return !isProduction() && "sandbox".equalsIgnoreCase(mpesa.getEnvironment());
     }
 
+    /**
+     * The local simulation runs this service's own C2B validation and confirmation on a made up payment and calls nobody, so
+     * it needs only a deployment that is not production.
+     */
+    public boolean localSimulationAllowed() {
+        return !isProduction();
+    }
+
+    public String localSimulationBlockedReason() {
+        return localSimulationAllowed() ? ""
+                : "Simulation is only available in development, sandbox and staging deployments. This is the " + name()
+                + " deployment. Set APP_ENV to development to allow it on a test machine.";
+    }
+
     /** Why the simulator is off, in words for the person who pressed the button. Empty while it is allowed. */
     public String c2bSimulatorBlockedReason() {
         if (c2bSimulatorAllowed()) {
@@ -71,6 +85,8 @@ public class PlatformEnvironment {
         m.put("mpesaEnvironment", mpesa.getEnvironment());
         m.put("c2bSimulatorAllowed", c2bSimulatorAllowed());
         m.put("c2bSimulatorBlockedReason", c2bSimulatorBlockedReason());
+        m.put("localSimulationAllowed", localSimulationAllowed());
+        m.put("localSimulationBlockedReason", localSimulationBlockedReason());
         return m;
     }
 }

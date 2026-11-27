@@ -2,6 +2,7 @@ package com.premisave.wallet.service;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.premisave.wallet.callback.CallbackRecorder;
 import com.premisave.wallet.client.AuthServiceClient;
 import com.premisave.wallet.config.MpesaConfig;
 import com.premisave.wallet.config.PlatformEnvironment;
@@ -44,6 +45,7 @@ public class MpesaC2BService {
     private final ExchangeRateService exchangeRateService;
     private final AuthServiceClient authServiceClient;
     private final UserNameResolver userNameResolver;
+    private final CallbackRecorder callbackRecorder;
 
     /**
      * Timeouts bumped up from OkHttp's 10s default, since Safaricom's
@@ -336,8 +338,8 @@ public class MpesaC2BService {
 
         return Map.of(
                 "success", true,
-                "message", "Simulated payment accepted by Safaricom — check application logs for the "
-                        + "validation/confirmation callback, then verify the wallet balance.",
+                "message", "Simulated payment accepted by Safaricom. Its validation and confirmation callbacks "
+                        + "are listed below as they arrive.",
                 "ConversationID",           node.path("ConversationID").asString(""),
                 "OriginatorConversationID", node.path("OriginatorConversationID").asString(""),
                 "ResponseDescription",      responseDescription
@@ -371,9 +373,14 @@ public class MpesaC2BService {
      * fast indexed lookups designed to stay well within that window.
      */
     public boolean validateAccount(String billRefNumber) {
+        return rejectionReason(billRefNumber) == null;
+    }
+
+    /** Why a payment to this account reference is refused, in words for staff, or null when it is accepted. */
+    public String rejectionReason(String billRefNumber) {
         if (billRefNumber == null || billRefNumber.isBlank()) {
             log.warn("C2B validation: empty account reference received");
-            return false;
+            return "No account reference was sent";
         }
 
         String normalizedPhone = mpesaService.normalizePhone(billRefNumber.trim());
@@ -382,7 +389,7 @@ public class MpesaC2BService {
         Optional<Wallet> walletOpt = walletRepository.findByMpesaPhoneNumber(normalizedPhone);
         if (walletOpt.isEmpty()) {
             log.warn("C2B validation: no wallet registered for mpesaPhoneNumber={}", normalizedPhone);
-            return false;
+            return "No wallet has the M-Pesa number " + normalizedPhone + " saved";
         }
         Wallet wallet = walletOpt.get();
 
@@ -395,17 +402,17 @@ public class MpesaC2BService {
                 String reason = (String) result.getOrDefault("reason", "UNKNOWN");
                 log.warn("C2B validation: auth service rejected email={} (mpesaPhoneNumber={}) reason={}",
                         wallet.getAccountNumber(), normalizedPhone, reason);
-                return false;
+                return "The wallet owner is not accepted by the sign-up service (" + reason + ")";
             }
 
             log.debug("C2B validation: auth service confirmed mpesaPhoneNumber={} email={}",
                     normalizedPhone, wallet.getAccountNumber());
-            return true;
+            return null;
         } catch (Exception e) {
             // Auth service is down — FAIL CLOSED (reject payment)
             log.error("C2B validation: auth service unreachable for mpesaPhoneNumber={} — rejecting (fail-safe). Error: {}",
                     normalizedPhone, e.getMessage());
-            return false;
+            return "The sign-up service could not be reached to check the wallet owner";
         }
     }
 
@@ -434,7 +441,7 @@ public class MpesaC2BService {
      * pattern as MpesaDepositService.creditWalletFromStkCallback.
      */
     @Transactional
-    public void processConfirmation(MpesaC2BCallbackRequest req) {
+    public String processConfirmation(MpesaC2BCallbackRequest req) {
         String normalizedPhone = mpesaService.normalizePhone(req.getBillRefNumber().trim());
         String transId    = req.getTransID();
         BigDecimal kesAmount = new BigDecimal(req.getTransAmount());
@@ -442,7 +449,7 @@ public class MpesaC2BService {
         // Idempotency — skip if we've already processed this M-Pesa transaction
         if (transactionRepository.existsByProviderReference(transId)) {
             log.warn("C2B duplicate ignored: transId={}", transId);
-            return;
+            return "DUPLICATE";
         }
 
         Wallet wallet = walletRepository.findByMpesaPhoneNumber(normalizedPhone)
@@ -494,6 +501,99 @@ public class MpesaC2BService {
         log.info("C2B deposit processed: accountNumber={} mpesaPhoneNumber={} kesAmount={} usdAmount={} rate={} " +
                         "transId={} sender={}",
                 wallet.getAccountNumber(), normalizedPhone, kesAmount, usdAmount, rate, transId, senderName);
+        return "CREDITED";
+    }
+
+    // ─── Local simulation ─────────────────────────────────────────────────────
+
+    /**
+     * Pretends a customer paid the Pay Bill without calling Safaricom, by running this service's own validation and
+     * confirmation on a made up payment. It works wherever the deployment is not production, so it is there when Safaricom's
+     * simulator is not (a Daraja app on production credentials, for example). The wallet really is credited, so it is for
+     * development and test data only. Both steps are saved as callback events marked SIMULATED, so the result is read in
+     * the app.
+     */
+    public Map<String, Object> simulateLocally(String amount, String msisdn, String billRefNumber) {
+        if (!platform.localSimulationAllowed()) {
+            throw new IllegalStateException(platform.localSimulationBlockedReason());
+        }
+        if (billRefNumber == null || billRefNumber.isBlank()) {
+            throw new IllegalArgumentException("billRefNumber is required");
+        }
+        String paid = amount != null && !amount.isBlank() ? amount.trim() : "100";
+        try {
+            if (new BigDecimal(paid).signum() <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("amount must be a number above zero");
+        }
+        String transId = "SIM" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+
+        MpesaC2BCallbackRequest req = new MpesaC2BCallbackRequest();
+        req.setTransactionType("Pay Bill");
+        req.setTransID(transId);
+        req.setTransTime(java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        req.setTransAmount(paid);
+        req.setBusinessShortCode(config.getC2b().getShortcode());
+        req.setBillRefNumber(billRefNumber.trim());
+        req.setMSISDN(msisdn != null && !msisdn.isBlank() ? msisdn.trim() : "254705912645");
+        req.setFirstName("Test");
+        req.setLastName("Customer");
+
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("mode", "LOCAL");
+        result.put("transId", transId);
+
+        String payload = toJson(req);
+        long t0 = System.nanoTime();
+        String reason = rejectionReason(req.getBillRefNumber());
+        callbackRecorder.record("/payments/c2b-validation", "SIMULATED", new CallbackRecorder.Kind("MPESA", "C2B_VALIDATION"), 200,
+                reason == null ? "ACCEPTED" : "REJECTED", reason == null ? "The account was accepted" : reason, payload,
+                reason == null ? "{\"ResultCode\":\"0\",\"ResultDesc\":\"Accepted\"}" : "{\"ResultCode\":\"C2B00011\",\"ResultDesc\":\"Account not found\"}",
+                "local", (System.nanoTime() - t0) / 1_000_000);
+        result.put("validation", reason == null ? "ACCEPTED" : "REJECTED");
+        if (reason != null) {
+            result.put("success", false);
+            result.put("message", "The payment was refused at validation: " + reason + ".");
+            return result;
+        }
+
+        long t1 = System.nanoTime();
+        String outcome;
+        String note;
+        try {
+            String done = processConfirmation(req);
+            outcome = "DUPLICATE".equals(done) ? "DUPLICATE" : "PROCESSED";
+            note = "DUPLICATE".equals(done) ? "This transaction was already processed" : "The wallet was credited";
+        } catch (Exception e) {
+            outcome = "ERROR";
+            note = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        }
+        callbackRecorder.record("/payments/c2b-confirmation", "SIMULATED", new CallbackRecorder.Kind("MPESA", "C2B_CONFIRMATION"), 200,
+                outcome, note, payload, "{\"ResultCode\":\"0\",\"ResultDesc\":\"Success\"}", "local", (System.nanoTime() - t1) / 1_000_000);
+        result.put("confirmation", outcome);
+        result.put("success", !"ERROR".equals(outcome));
+        result.put("message", "PROCESSED".equals(outcome)
+                ? "The payment was accepted and the wallet was credited."
+                : "The payment was accepted but not credited: " + note + ".");
+        return result;
+    }
+
+    private String toJson(MpesaC2BCallbackRequest req) {
+        try {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("TransactionType", req.getTransactionType());
+            m.put("TransID", req.getTransID());
+            m.put("TransTime", req.getTransTime());
+            m.put("TransAmount", req.getTransAmount());
+            m.put("BusinessShortCode", req.getBusinessShortCode());
+            m.put("BillRefNumber", req.getBillRefNumber());
+            m.put("MSISDN", req.getMSISDN());
+            m.put("FirstName", req.getFirstName());
+            m.put("LastName", req.getLastName());
+            return objectMapper.writeValueAsString(m);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

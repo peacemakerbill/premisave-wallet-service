@@ -1,7 +1,9 @@
 package com.premisave.wallet.controller;
 
+import com.premisave.wallet.callback.CallbackRecorder;
 import com.premisave.wallet.dto.MpesaC2BCallbackRequest;
 import com.premisave.wallet.service.MpesaC2BService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -39,11 +41,15 @@ public class MpesaC2BCallbackController {
      * Must respond within 8 seconds with ResultCode 0 (accept) or 1 (reject).
      */
     @PostMapping("/payments/c2b-validation")
-    public ResponseEntity<Map<String, String>> validate(@RequestBody MpesaC2BCallbackRequest request) {
+    public ResponseEntity<Map<String, String>> validate(@RequestBody MpesaC2BCallbackRequest request, HttpServletRequest http) {
         log.info("C2B validation: msisdn={} account={} amount={}",
                 request.getMSISDN(), request.getBillRefNumber(), request.getTransAmount());
 
-        boolean valid = c2bService.validateAccount(request.getBillRefNumber());
+        String reason = c2bService.rejectionReason(request.getBillRefNumber());
+        boolean valid = reason == null;
+        // Saved with the callback so the app can show why a payment was refused.
+        http.setAttribute(CallbackRecorder.OUTCOME, valid ? "ACCEPTED" : "REJECTED");
+        http.setAttribute(CallbackRecorder.NOTE, valid ? "The account was accepted" : reason);
 
         if (valid) {
             return ResponseEntity.ok(Map.of(
@@ -64,13 +70,18 @@ public class MpesaC2BCallbackController {
      * This is where we credit the wallet — always return 200/ResultCode 0.
      */
     @PostMapping("/payments/c2b-confirmation")
-    public ResponseEntity<Map<String, String>> confirm(@RequestBody MpesaC2BCallbackRequest request) {
+    public ResponseEntity<Map<String, String>> confirm(@RequestBody MpesaC2BCallbackRequest request, HttpServletRequest http) {
         log.info("C2B confirmation: transId={} msisdn={} account={} amount={}",
                 request.getTransID(), request.getMSISDN(), request.getBillRefNumber(), request.getTransAmount());
 
         try {
-            c2bService.processConfirmation(request);
+            String done = c2bService.processConfirmation(request);
+            boolean duplicate = "DUPLICATE".equals(done);
+            http.setAttribute(CallbackRecorder.OUTCOME, duplicate ? "DUPLICATE" : "PROCESSED");
+            http.setAttribute(CallbackRecorder.NOTE, duplicate ? "This transaction was already processed" : "The wallet was credited");
         } catch (Exception e) {
+            http.setAttribute(CallbackRecorder.OUTCOME, "ERROR");
+            http.setAttribute(CallbackRecorder.NOTE, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             // Always ACK to Safaricom — they retry indefinitely on non-200
             log.error("C2B confirmation processing error: transId={}", request.getTransID(), e);
         }
