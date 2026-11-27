@@ -217,6 +217,7 @@ public class AdminReportService {
                 .map(w -> {
                     BalanceOverviewResponse.TopWalletEntry entry = new BalanceOverviewResponse.TopWalletEntry();
                     entry.setAccountNumber(w.getAccountNumber());
+                    entry.setUserId(w.getUserId());
                     entry.setBalance(w.getBalance());
                     return entry;
                 })

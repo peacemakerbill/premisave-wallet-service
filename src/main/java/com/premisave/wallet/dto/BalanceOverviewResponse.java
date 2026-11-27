@@ -46,6 +46,7 @@ public class BalanceOverviewResponse {
     @Data
     public static class TopWalletEntry {
         private String accountNumber;
+        private String userId;
         private BigDecimal balance;
     }
 }

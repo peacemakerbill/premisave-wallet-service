@@ -49,6 +49,6 @@ public class CallbackEvent {
     private String remoteAddress;
     private Long durationMs;
 
-    @Indexed(expireAfterSeconds = 2592000)
+    @Indexed(expireAfter = "30d")
     private LocalDateTime createdAt;
 }
