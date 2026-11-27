@@ -1211,7 +1211,7 @@ When an application that names a wallet is first submitted, that wallet's owner 
 |:-|:-|
 | Applicant (via the developer service) | `POST/GET/PUT /internal/commercial/v1/merchants/{merchantId}/application`, `POST .../application/documents`, `DELETE .../documents/{documentId}`, `GET .../documents/{documentId}/content`, `POST .../application/submit`, `GET .../application/timeline` |
 | Staff | `GET /internal/commercial/v1/onboarding/applications` and `/{applicationId}`, `/timeline`, `/documents/{documentId}/content`, `POST .../start-review`, `.../notes`, `.../documents/{documentId}/verdict`, `.../return`, `.../approve`, `.../reject`, `.../reopen` |
-| Wallet owner (login token) | `GET /wallet/merchant-applications`, `GET /wallet/merchant-applications/{applicationId}`, `GET /wallet/merchant-numbers` |
+| Wallet owner (login token) | `GET /wallet/merchant-applications`, `GET /wallet/merchant-applications/{applicationId}`, `GET /wallet/merchant-applications/{applicationId}/documents/{documentId}/content`, `GET /wallet/merchant-numbers` |
 
 #### Documents
 

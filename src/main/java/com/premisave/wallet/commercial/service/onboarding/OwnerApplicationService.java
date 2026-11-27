@@ -33,12 +33,14 @@ public class OwnerApplicationService {
     private final OnboardingApplicationRepository applications;
     private final MerchantProfileRepository merchants;
     private final OnboardingTimeline timeline;
+    private final OnboardingService onboarding;
 
     public OwnerApplicationService(OnboardingApplicationRepository applications, MerchantProfileRepository merchants,
-                                   OnboardingTimeline timeline) {
+                                   OnboardingTimeline timeline, OnboardingService onboarding) {
         this.applications = applications;
         this.merchants = merchants;
         this.timeline = timeline;
+        this.onboarding = onboarding;
     }
 
     /** Every application that names this wallet, newest first, in short form. */
@@ -79,6 +81,13 @@ public class OwnerApplicationService {
         return m;
     }
 
+    /** One attached file of an application that names this wallet, for the owner to open. Anyone else gets "not found". */
+    public OnboardingService.DocumentFile download(String ownerEmail, String applicationId, String documentId) {
+        OnboardingApplication a = mine(ownerEmail).stream().filter(x -> x.getApplicationId().equals(applicationId)).findFirst()
+                .orElseThrow(() -> new CommercialException(ErrorCode.APPLICATION_NOT_FOUND, "Application not found"));
+        return onboarding.fetch(a, documentId);
+    }
+
     /** The merchant numbers of approved applications that name this wallet. */
     public Map<String, Object> merchantNumbers(String ownerEmail) {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -113,6 +122,12 @@ public class OwnerApplicationService {
         m.put("status", a.getStatus().name());
         m.put("progress", OwnerProgress.of(a.getStatus()));
         m.put("appliedOnBehalf", a.getForm().isOnBehalf());
+        // Who filled the application in, so the app can show them with their picture. It always comes from the developers
+        // team: a developer applies for a business and names this wallet on the form.
+        m.put("applicantName", a.getForm().getContactName());
+        m.put("applicantEmail", a.getForm().getContactEmail());
+        m.put("applicantRole", a.getForm().getApplicantRole());
+        m.put("submittedVia", "Developers team");
         m.put("merchantNumber", a.getStatus() == OnboardingStatus.APPROVED ? a.getMerchantNumber() : null);
         m.put("submittedAt", Views.iso(a.getSubmittedAt()));
         m.put("decidedAt", Views.iso(a.getDecidedAt()));
@@ -123,6 +138,8 @@ public class OwnerApplicationService {
     private static Map<String, Object> applicant(BusinessForm f) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("name", f.getContactName());
+        m.put("email", f.getContactEmail());
+        m.put("phone", f.getContactPhone());
         m.put("onBehalf", f.isOnBehalf());
         m.put("role", f.getApplicantRole());
         return m;
@@ -155,8 +172,11 @@ public class OwnerApplicationService {
 
     private static Map<String, Object> document(OnboardingDocument d) {
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("documentId", d.getDocumentId());
         m.put("type", d.getType() == null ? null : d.getType().name());
         m.put("fileName", d.getFileName());
+        m.put("contentType", d.getContentType());
+        m.put("sizeBytes", d.getSizeBytes());
         m.put("verdict", d.getVerdict().name());
         m.put("uploadedAt", Views.iso(d.getUploadedAt()));
         return m;

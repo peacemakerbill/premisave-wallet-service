@@ -37,6 +37,12 @@ public class WalletMerchantApplicationController {
         return ResponseEntity.ok(ApiResponse.success("Application retrieved", owner.get(auth.getName(), applicationId)));
     }
 
+    /** One attached file of an application, so the owner can read it in the app. */
+    @GetMapping("/merchant-applications/{applicationId}/documents/{documentId}/content")
+    public ResponseEntity<byte[]> document(Authentication auth, @PathVariable String applicationId, @PathVariable String documentId) {
+        return DocumentResponses.of(owner.download(auth.getName(), applicationId, documentId));
+    }
+
     /** The merchant (PRM) numbers linked to this wallet, once their applications are approved. */
     @GetMapping("/merchant-numbers")
     public ResponseEntity<ApiResponse<Map<String, Object>>> merchantNumbers(Authentication auth) {
