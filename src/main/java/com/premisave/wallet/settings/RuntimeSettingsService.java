@@ -11,7 +11,15 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySourcesPropertyResolver;
+import org.springframework.aop.framework.AopProxyUtils;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ClassUtils;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -28,9 +36,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Settings an administrator can change from the app. The value in the database wins, and Reset goes back to .env.
  *
- * Saved values sit first in the Environment, so every property read sees them. A configuration class bound with
- * @ConfigurationProperties picks a change up at once when Spring Cloud is on the classpath, and every other value
- * (@Value fields) after a restart. Feature switches are read on every request, so they apply at once.
+ * Saved values sit first in the Environment, so every property read sees them. After each change the configuration classes
+ * bound with @ConfigurationProperties are bound again and every @Value field is injected again, so most settings apply at
+ * once. Only what a bean built from a value when the service started (a client, a filter) needs a restart. Feature
+ * switches are read on every request, so they apply at once.
  */
 @Service
 public class RuntimeSettingsService {
@@ -204,6 +213,72 @@ public class RuntimeSettingsService {
             pendingRestart.add(d.key());
         }
         announce(Set.of(d.key()));
+        reinjectValues();
+    }
+
+    /**
+     * Hands the value now in force to every bean of this service again, for its @Value fields and setters, so a changed
+     * address, sender or limit applies at once without a restart. What a bean built from a value when it started (a client
+     * or a filter) or took through its constructor keeps the old value until the service restarts, and the catalog marks
+     * those settings as needing a restart.
+     */
+    private void reinjectValues() {
+        try {
+            ConfigurableListableBeanFactory factory = ((ConfigurableApplicationContext) context).getBeanFactory();
+            AutowiredAnnotationBeanPostProcessor injector = factory.getBean(AutowiredAnnotationBeanPostProcessor.class);
+            String base = getClass().getPackageName().replaceAll("\\.settings$", "");
+            for (String name : factory.getBeanDefinitionNames()) {
+                Object bean = factory.containsSingleton(name) ? factory.getSingleton(name) : null;
+                if (bean == null) {
+                    continue;
+                }
+                Object target = AopUtils.isAopProxy(bean) ? AopProxyUtils.getSingletonTarget(bean) : bean;
+                if (target == null) {
+                    continue;
+                }
+                Class<?> type = ClassUtils.getUserClass(target);
+                if (type.getName().startsWith(base) && hasValueMembers(type)) {
+                    injector.processInjection(target);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("The saved values were not handed to the running beans: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean hasValueMembers(Class<?> type) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (f.isAnnotationPresent(Value.class)) {
+                    return true;
+                }
+            }
+            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                if (m.isAnnotationPresent(Value.class)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Binds every @ConfigurationProperties bean of this service again. Spring Cloud does this when it is on the classpath
+     * (see announce). Without it the beans are initialised once more here, which binds them to the new values.
+     */
+    private void rebindProperties() {
+        try {
+            ConfigurableListableBeanFactory factory = ((ConfigurableApplicationContext) context).getBeanFactory();
+            String base = getClass().getPackageName().replaceAll("\\.settings$", "");
+            for (String name : factory.getBeanNamesForAnnotation(ConfigurationProperties.class)) {
+                Object bean = factory.containsSingleton(name) ? factory.getSingleton(name) : null;
+                if (bean != null && ClassUtils.getUserClass(bean).getName().startsWith(base)) {
+                    factory.initializeBean(bean, name);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("The configuration classes were not bound again: {}", e.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -216,7 +291,8 @@ public class RuntimeSettingsService {
             Object event = type.getConstructor(ApplicationContext.class, Set.class).newInstance(context, keys);
             publisher.publishEvent(event);
         } catch (ClassNotFoundException e) {
-            // No Spring Cloud on the classpath.
+            // No Spring Cloud on the classpath, so the configuration classes are bound again here.
+            rebindProperties();
         } catch (ReflectiveOperationException | RuntimeException e) {
             log.warn("The configuration was not rebound after a change: {}", e.getClass().getSimpleName());
         }

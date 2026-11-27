@@ -1689,7 +1689,7 @@ Administrators can change this service's addresses and limits, and switch its fe
 How a change reaches the running service:
 
 - **Feature switches** apply at once. The request filter reads them on every request and answers `503` with `code: FEATURE_DISABLED` and a message the app shows.
-- **Settings marked live** apply at once where the service binds them with `@ConfigurationProperties` and Spring Cloud is on the classpath (the services other than auth). Anything else applies after the service restarts. The app marks those rows "Restart needed" until then.
+- **Settings marked live** apply at once. After every change the service binds its `@ConfigurationProperties` classes again and hands the value to every `@Value` field and setter of its own beans (`RuntimeSettingsService.reinjectValues`), and the CORS rule is built for each request. Only a value a bean uses to build something when the service starts (a client, a filter) or takes through its constructor needs a restart: the addresses of other services in Feign clients, the payments API addresses read into records, the login rate limit and a few switches. The app marks those rows "Restart needed" until the service has restarted. With several copies of a service running, each copy applies a change only when the call reaches it, so restart the others or send the change to each.
 - Saved values are read from the database **before any bean is built** (`RuntimeSettingsBootListener`), so after a restart every `@Value` and configuration class sees them. If the database cannot be read at start up the service starts with its `.env` values.
 
 Passwords, secrets, API keys and database addresses are deliberately **not** settings. They stay in `.env` or the deployment's secret store.
@@ -1700,7 +1700,7 @@ Passwords, secrets, API keys and database addresses are deliberately **not** set
 | --- | --- | --- | --- |
 | Platform environment | `premisave.environment` | `APP_ENV` | at once |
 | M-Pesa environment | `mpesa.daraja.environment` | `MPESA_ENV` | at once |
-| Web app address | `frontend.url` | `FRONTEND_URL` | after restart |
+| Web app address | `frontend.url` | `FRONTEND_URL` | at once |
 | Auth service address | `auth.service.url` | `AUTH_SERVICE_URL` | after restart |
 | Developer service address | `commercial.events.developer-service-url` | `DEVELOPER_SERVICE_URL` | after restart |
 | STK push callback | `mpesa.daraja.callback-url` | `MPESA_CALLBACK_URL` | at once |
@@ -1725,13 +1725,13 @@ Passwords, secrets, API keys and database addresses are deliberately **not** set
 | Largest payment to a business (KES) | `mpesa.daraja.b2b.max-amount` | none | at once |
 | Smallest Pochi payment (KES) | `mpesa.daraja.b2-pochi.min-amount` | none | at once |
 | Largest Pochi payment (KES) | `mpesa.daraja.b2-pochi.max-amount` | none | at once |
-| Stripe return address | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | after restart |
-| Stripe refresh address | `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | after restart |
-| PayPal return address | `paypal.return-url` | `PAYPAL_RETURN_URL` | after restart |
-| PayPal cancel address | `paypal.cancel-url` | `PAYPAL_CANCEL_URL` | after restart |
-| Flutterwave redirect address | `flutterwave.redirect-url` | `FLUTTERWAVE_REDIRECT_URL` | after restart |
-| Crypto callback | `nowpayments.callback-url` | `NOWPAYMENTS_CALLBACK_URL` | after restart |
-| Crypto provider address | `nowpayments.base-url` | `NOWPAYMENTS_BASE_URL` | after restart |
+| Stripe return address | `stripe.connect.return-url` | `STRIPE_CONNECT_RETURN_URL` | at once |
+| Stripe refresh address | `stripe.connect.refresh-url` | `STRIPE_CONNECT_REFRESH_URL` | at once |
+| PayPal return address | `paypal.return-url` | `PAYPAL_RETURN_URL` | at once |
+| PayPal cancel address | `paypal.cancel-url` | `PAYPAL_CANCEL_URL` | at once |
+| Flutterwave redirect address | `flutterwave.redirect-url` | `FLUTTERWAVE_REDIRECT_URL` | at once |
+| Crypto callback | `nowpayments.callback-url` | `NOWPAYMENTS_CALLBACK_URL` | at once |
+| Crypto provider address | `nowpayments.base-url` | `NOWPAYMENTS_BASE_URL` | at once |
 | Payments API M-Pesa callback address | `commercial.mpesa.callback-base-url` | `COMMERCIAL_MPESA_CALLBACK_BASE_URL` | after restart |
 | Checkout page address | `commercial.links.checkout-base-url` | `COMMERCIAL_LINKS_CHECKOUT_BASE_URL` | after restart |
 | Sandbox checkout page address | `commercial.links.sandbox-checkout-base-url` | `COMMERCIAL_LINKS_SANDBOX_CHECKOUT_BASE_URL` | after restart |
