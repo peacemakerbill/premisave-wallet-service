@@ -2608,6 +2608,8 @@ A missing `X-Actor-Id` or `X-Actor-Role` returns `401 UNAUTHENTICATED`; a role t
 
 **Get.** Response `200`: the application with the staff additions of 15.2 and a `missing` list.
 
+**In the Premisave app.** `GET /admin/merchant-applications`, `GET /admin/merchant-applications/{applicationId}` and the same step routes (`start-review`, `notes`, `documents/{documentId}/verdict`, `return`, `approve`, `reject`, `reopen`) are open to the ADMIN, FINANCE and OPERATIONS roles with a normal login token, so the app does not need the service API key. The signed in person is the actor, and the role rules above still apply. The list adds `applicantName`, `applicantEmail`, `applicantRole` and `submittedVia` to each line. One application also carries its `timeline`, `yourRole` and a `can` map (`startReview`, `note`, `verdict`, `returnForCorrection`, `approve`, `reject`, `reopen`) that says which steps that role may take in the application's current state. Every step answers with the application as it is now.
+
 **Start review.** No body. Starting again as the same reviewer returns the application unchanged; another staff member gets `409 INVALID_STATE`. The applicant is emailed that review has started.
 
 **Notes.** Body `{ "note": "Looks like a shell company, double check" }`. Never shown to the applicant. Response `201`: the application.
