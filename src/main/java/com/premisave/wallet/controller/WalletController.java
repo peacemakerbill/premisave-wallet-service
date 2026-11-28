@@ -238,7 +238,7 @@ public class WalletController {
     }
 
     @PostMapping("/stripe/setup-intent/confirm")
-    public ResponseEntity<ApiResponse<Void>> confirmStripeSetupIntent(
+    public ResponseEntity<ApiResponse<Map<String, Object>>> confirmStripeSetupIntent(
             @RequestBody Map<String, String> body,
             Authentication auth, HttpServletRequest request) {
         String setupIntentId = body.get("setupIntentId");
@@ -246,8 +246,8 @@ public class WalletController {
             throw new IllegalArgumentException("setupIntentId is required");
         }
         String userId = resolveUserId(request);
-        stripeDepositService.confirmStripeSetupIntent(setupIntentId, userId);
-        return ResponseEntity.ok(ApiResponse.success("Card saved"));
+        Map<String, Object> saved = stripeDepositService.confirmStripeSetupIntent(setupIntentId, userId);
+        return ResponseEntity.ok(ApiResponse.success("Card saved", saved));
     }
 
     /**

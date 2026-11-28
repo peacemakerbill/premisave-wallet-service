@@ -11,6 +11,7 @@ import com.stripe.model.PaymentIntent;
 import com.stripe.model.PaymentMethod;
 import com.stripe.model.Payout;
 import com.stripe.model.SetupIntent;
+import com.stripe.model.checkout.Session;
 import com.stripe.model.Transfer;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.AccountCreateParams;
@@ -20,8 +21,11 @@ import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.PaymentMethodDetachParams;
 import com.stripe.param.PayoutCreateParams;
 import com.stripe.param.SetupIntentCreateParams;
+import com.stripe.param.checkout.SessionCreateParams;
 import com.stripe.param.TransferCreateParams;
+import com.premisave.wallet.exception.PaymentProviderException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -62,7 +66,7 @@ public class StripeService {
             log.info("Stripe Customer created: id={} userId={}", customer.getId(), userId);
             return customer.getId();
         } catch (StripeException e) {
-            throw new RuntimeException("Failed to create Stripe customer: " + e.getMessage(), e);
+            throw stripeProblem("create a customer", e);
         }
     }
 
@@ -85,7 +89,7 @@ public class StripeService {
             log.info("Stripe SetupIntent created: id={} customerId={}", intent.getId(), customerId);
             return intent;
         } catch (StripeException e) {
-            throw new RuntimeException("Failed to create Stripe SetupIntent: " + e.getMessage(), e);
+            throw stripeProblem("create a card setup", e);
         }
     }
 
@@ -93,15 +97,84 @@ public class StripeService {
         try {
             return stripeClient.v1().setupIntents().retrieve(setupIntentId);
         } catch (StripeException e) {
-            throw new RuntimeException("Failed to retrieve Stripe SetupIntent " + setupIntentId + ": " + e.getMessage(), e);
+            throw stripeProblem("look up the card setup " + setupIntentId, e);
         }
+    }
+
+    /**
+     * A Stripe Checkout page in setup mode: Stripe's own page, where the person types a card. The card goes from their
+     * browser to Stripe and never touches this service, so it works the same in a web app, on a phone and on a desktop,
+     * and nothing here is in PCI scope. The card is attached to the customer when the page is completed.
+     */
+    public Session createCardSetupSession(String customerId, String userId, String successUrl, String cancelUrl) {
+        try {
+            SessionCreateParams params = SessionCreateParams.builder()
+                    .setMode(SessionCreateParams.Mode.SETUP)
+                    .setCustomer(customerId)
+                    .addPaymentMethodType(SessionCreateParams.PaymentMethodType.CARD)
+                    .setSuccessUrl(successUrl)
+                    .setCancelUrl(cancelUrl)
+                    .putMetadata("user_id", userId)
+                    .setSetupIntentData(SessionCreateParams.SetupIntentData.builder().putMetadata("user_id", userId).build())
+                    .build();
+            Session session = stripeClient.v1().checkout().sessions().create(params);
+            log.info("Stripe card setup page created: id={} customerId={}", session.getId(), customerId);
+            return session;
+        } catch (StripeException e) {
+            throw stripeProblem("open the card page", e);
+        }
+    }
+
+    public Session retrieveCheckoutSession(String sessionId) {
+        try {
+            return stripeClient.v1().checkout().sessions().retrieve(sessionId);
+        } catch (StripeException e) {
+            throw stripeProblem("check the card page " + sessionId, e);
+        }
+    }
+
+    /**
+     * Saves a card by confirming a SetupIntent with one of Stripe's test PaymentMethods, as if the person had typed it.
+     * Stripe refuses the test tokens with a live key, so this cannot move or save a real card. A card that Stripe
+     * declines comes back as a clear message the app can show.
+     */
+    public SetupIntent confirmTestSetupIntent(String customerId, String testPaymentMethod) {
+        try {
+            SetupIntentCreateParams params = SetupIntentCreateParams.builder()
+                    .setCustomer(customerId)
+                    .addPaymentMethodType("card")
+                    .setPaymentMethod(testPaymentMethod)
+                    .setConfirm(true)
+                    .setUsage(SetupIntentCreateParams.Usage.OFF_SESSION)
+                    .build();
+            SetupIntent intent = stripeClient.v1().setupIntents().create(params);
+            log.info("Stripe test card confirmed: id={} status={} customerId={}", intent.getId(), intent.getStatus(), customerId);
+            return intent;
+        } catch (StripeException e) {
+            throw stripeProblem("save the test card", e);
+        }
+    }
+
+    /**
+     * Turns a Stripe failure into an exception whose message a person can act on. A declined card says why in Stripe's
+     * own words, which are written for the cardholder. Anything else is a problem on our side or Stripe's, so the
+     * person only hears to try again and the detail goes to the log.
+     */
+    private static PaymentProviderException stripeProblem(String action, StripeException e) {
+        if (e instanceof CardException) {
+            return new PaymentProviderException("Stripe", HttpStatus.UNPROCESSABLE_CONTENT,
+                    e.getMessage(), "could not " + action + ": " + e.getMessage(), e);
+        }
+        return new PaymentProviderException("Stripe", HttpStatus.BAD_GATEWAY,
+                "Stripe could not " + action + " right now. Please try again in a moment.",
+                "could not " + action + ": " + e.getMessage(), e);
     }
 
     public PaymentMethod retrievePaymentMethod(String paymentMethodId) {
         try {
             return stripeClient.v1().paymentMethods().retrieve(paymentMethodId);
         } catch (StripeException e) {
-            throw new RuntimeException("Failed to retrieve Stripe PaymentMethod " + paymentMethodId + ": " + e.getMessage(), e);
+            throw stripeProblem("look up the card " + paymentMethodId, e);
         }
     }
 
