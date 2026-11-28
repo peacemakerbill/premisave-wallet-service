@@ -440,6 +440,10 @@ public class WalletController {
         return ResponseEntity.ok(ApiResponse.success("Flutterwave deposit processed", response));
     }
 
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     @PostMapping("/flutterwave/link")
     public ResponseEntity<ApiResponse<Map<String, String>>> linkFlutterwaveAccount(Authentication auth, HttpServletRequest request) {
         String userId = resolveUserId(request);
@@ -459,13 +463,14 @@ public class WalletController {
     public ResponseEntity<ApiResponse<Void>> confirmFlutterwaveLink(
             @RequestBody Map<String, String> body,
             Authentication auth, HttpServletRequest request) {
-        String customerId = body.get("customerId");
-        String paymentMethodId = body.get("paymentMethodId");
-        String network = body.get("network");
-        String phone = body.get("phone");
+        String customerId = blankToNull(body.get("customerId"));
+        String paymentMethodId = blankToNull(body.get("paymentMethodId"));
+        String network = blankToNull(body.get("network"));
+        String phone = blankToNull(body.get("phone"));
 
-        if (customerId == null || customerId.isBlank()) {
-            throw new IllegalArgumentException("customerId is required");
+        // Mobile money needs the network and the number. A Flutterwave customer id on its own is still accepted.
+        if (customerId == null && (network == null || phone == null)) {
+            throw new IllegalArgumentException("Enter the mobile network and the phone number to link Flutterwave.");
         }
 
         String userId = resolveUserId(request);
@@ -476,7 +481,7 @@ public class WalletController {
         flutterwaveService.linkFlutterwaveAccount(wallet, customerId, paymentMethodId, network, phone);
         walletRepository.save(wallet);
 
-        log.info("Flutterwave account linked: userId={} customerId={}", userId, customerId);
+        log.info("Flutterwave account linked: userId={}", userId);
 
         return ResponseEntity.ok(ApiResponse.success("Flutterwave account linked successfully"));
     }
@@ -505,7 +510,7 @@ public class WalletController {
 
         if (walletOpt.isPresent()) {
             Wallet wallet = walletOpt.get();
-            info.put("linked", wallet.getFlutterwaveCustomerId() != null);
+            info.put("linked", wallet.getFlutterwaveCustomerId() != null || wallet.getFlutterwavePaymentMethodPhone() != null);
             info.put("customerId", wallet.getFlutterwaveCustomerId());
             info.put("paymentMethodId", wallet.getFlutterwavePaymentMethodId());
             info.put("network", wallet.getFlutterwavePaymentMethodNetwork());

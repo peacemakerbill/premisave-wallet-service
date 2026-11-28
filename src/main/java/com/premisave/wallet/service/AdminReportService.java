@@ -200,7 +200,7 @@ public class AdminReportService {
         r.setWalletsWithStripeConnectedAccount(wallets.stream().filter(w -> w.getStripeConnectedAccountId() != null).count());
         r.setWalletsWithPaypalLinked(wallets.stream().filter(w -> w.getPaypalVaultId() != null).count());
         r.setWalletsWithMpesaPhoneLinked(wallets.stream().filter(w -> w.getMpesaPhoneNumber() != null).count());
-        r.setWalletsWithFlutterwaveLinked(wallets.stream().filter(w -> w.getFlutterwaveCustomerId() != null).count());
+        r.setWalletsWithFlutterwaveLinked(wallets.stream().filter(w -> w.getFlutterwaveCustomerId() != null || w.getFlutterwavePaymentMethodPhone() != null).count());
 
         List<CompanyLedgerEntry> allLedgerEntries = mongoTemplate.findAll(CompanyLedgerEntry.class);
         Map<String, Disbursement> disbursementsById = fetchDisbursementSources(allLedgerEntries);
