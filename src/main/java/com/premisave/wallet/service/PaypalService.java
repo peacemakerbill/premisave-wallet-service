@@ -2,7 +2,9 @@ package com.premisave.wallet.service;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.premisave.wallet.exception.PaymentProviderException;
 import com.premisave.wallet.exception.PaypalCaptureException;
+import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,15 +90,19 @@ public class PaypalService {
             int expiresIn = node.path("expires_in").asInt(32400);
 
             if (!response.isSuccessful() || token.isBlank()) {
-                throw new RuntimeException("PayPal OAuth failed (" + response.code() + "): " + responseBody);
+                throw new PaymentProviderException("PayPal", HttpStatus.BAD_GATEWAY,
+                        "PayPal is not available right now. Please try again in a moment.",
+                        "OAuth failed (" + response.code() + "): " + responseBody);
             }
 
             CachedToken fresh = new CachedToken(token, Instant.now().plusSeconds(Math.max(60, expiresIn - 60)));
             tokenCache.set(fresh);
             log.info("PayPal access token refreshed, valid for ~{}s", expiresIn);
             return token;
+        } catch (PaymentProviderException e) {
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException("Failed to get PayPal access token", e);
+            throw PaymentProviderException.unreachable("PayPal", "access token", e);
         }
     }
 
@@ -193,7 +199,7 @@ public class PaypalService {
                 JsonNode node = objectMapper.readTree(responseBody);
 
                 if (!response.isSuccessful()) {
-                    throw new RuntimeException("PayPal createOrder failed (" + response.code() + "): " + responseBody);
+                    throw paypalRefused("createOrder", response.code(), responseBody);
                 }
 
                 String orderId = node.path("id").asString();
@@ -239,8 +245,10 @@ public class PaypalService {
                 return new CreateOrderResult(orderId, approveUrl, status, captureId, vaultId,
                         customerId, payerEmail, vaultStatus);
             }
+        } catch (PaymentProviderException e) {
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException("PayPal createOrder failed: " + e.getMessage(), e);
+            throw PaymentProviderException.unreachable("PayPal", "createOrder", e);
         }
     }
 
@@ -386,7 +394,7 @@ public class PaypalService {
                 JsonNode node = objectMapper.readTree(responseBody);
 
                 if (!response.isSuccessful()) {
-                    throw new RuntimeException("PayPal createSetupToken failed (" + response.code() + "): " + responseBody);
+                    throw paypalRefused("createSetupToken", response.code(), responseBody);
                 }
 
                 String setupTokenId = node.path("id").asString();
@@ -406,8 +414,10 @@ public class PaypalService {
                         setupTokenId, customerId, paypalCustomerId);
                 return new SetupTokenResult(setupTokenId, approveUrl);
             }
+        } catch (PaymentProviderException e) {
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException("PayPal createSetupToken failed: " + e.getMessage(), e);
+            throw PaymentProviderException.unreachable("PayPal", "createSetupToken", e);
         }
     }
 
@@ -471,7 +481,7 @@ public class PaypalService {
                 JsonNode node = objectMapper.readTree(responseBody);
 
                 if (!response.isSuccessful()) {
-                    throw new RuntimeException("PayPal createPaymentToken failed (" + response.code() + "): " + responseBody);
+                    throw paypalRefused("createPaymentToken", response.code(), responseBody);
                 }
 
                 String vaultId = node.path("id").asString(null);
@@ -486,9 +496,49 @@ public class PaypalService {
                         vaultId, customerId, payerEmail);
                 return new LinkAccountResult(vaultId, customerId, payerEmail);
             }
+        } catch (PaymentProviderException e) {
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException("PayPal createPaymentToken failed: " + e.getMessage(), e);
+            throw PaymentProviderException.unreachable("PayPal", "createPaymentToken", e);
         }
+    }
+
+    /**
+     * Turns a PayPal error answer into an exception whose message a person can act on. PayPal's own wording (names,
+     * debug ids, documentation links) only goes to the log.
+     */
+    private PaymentProviderException paypalRefused(String action, int httpStatus, String responseBody) {
+        String issue = "";
+        try {
+            JsonNode details = objectMapper.readTree(responseBody).path("details");
+            if (details.isArray() && details.size() > 0) {
+                issue = details.get(0).path("issue").asString("");
+            }
+        } catch (Exception ignored) {
+            // The answer was not JSON. The status code is enough to choose the message.
+        }
+        String detail = action + " refused (" + httpStatus + ", " + (issue.isBlank() ? "no issue code" : issue) + "): " + responseBody;
+        String message;
+        HttpStatus status = HttpStatus.UNPROCESSABLE_CONTENT;
+        switch (issue) {
+            case "PAYER_ACTION_REQUIRED" ->
+                    message = "PayPal has not received your approval yet. Open the PayPal page, approve the link, then confirm again.";
+            case "ORDER_NOT_APPROVED" ->
+                    message = "This PayPal payment has not been approved yet. Approve it on PayPal, then try again.";
+            case "INSTRUMENT_DECLINED", "PAYER_CANNOT_PAY" ->
+                    message = "PayPal declined this payment method. Try another one.";
+            case "INVALID_RESOURCE_ID", "RESOURCE_NOT_FOUND", "PERMISSION_DENIED" ->
+                    message = "This PayPal request has expired or was already used. Please start again.";
+            default -> {
+                if (httpStatus >= 500 || httpStatus == 401 || httpStatus == 403) {
+                    status = HttpStatus.BAD_GATEWAY;
+                    message = "PayPal is not available right now. Please try again in a moment.";
+                } else {
+                    message = "PayPal could not complete this request. Please try again, or use another payment method.";
+                }
+            }
+        }
+        return new PaymentProviderException("PayPal", status, message, detail);
     }
 
     // ─── Disbursement (Payouts API) ───────────────────────────────────────────

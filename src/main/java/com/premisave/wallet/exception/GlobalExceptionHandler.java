@@ -234,6 +234,35 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("Authentication required"));
     }
 
+    /**
+     * A payment provider refused a call or could not be reached. The service layer already wrote the message for the
+     * person, so it goes back as it is, and the log gets one line with what the provider said, not a stack trace.
+     */
+    @ExceptionHandler(PaymentProviderException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePaymentProvider(PaymentProviderException ex, HttpServletRequest request) {
+        log.warn("{} problem at {} {}: {}", ex.getProvider(), request.getMethod(), request.getRequestURI(), ex.getDetail());
+        return ResponseEntity.status(ex.getStatus()).body(ApiResponse.error(ex.getMessage()));
+    }
+
+    /** Stripe turned a card or a request down. A declined card says why in words a person can use. */
+    @ExceptionHandler(com.stripe.exception.StripeException.class)
+    public ResponseEntity<ApiResponse<Void>> handleStripe(com.stripe.exception.StripeException ex, HttpServletRequest request) {
+        log.warn("Stripe problem at {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        if (ex instanceof com.stripe.exception.CardException) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(ApiResponse.error(ex.getMessage()));
+        }
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("Stripe could not complete this right now. Please try again in a moment."));
+    }
+
+    /** Another service (auth, an exchange rate source and the like) did not answer, or answered with something unreadable. */
+    @ExceptionHandler(org.springframework.web.client.RestClientException.class)
+    public ResponseEntity<ApiResponse<Void>> handleRestClient(org.springframework.web.client.RestClientException ex, HttpServletRequest request) {
+        log.warn("A connected service failed at {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("A connected service is not responding right now. Please try again in a moment."));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

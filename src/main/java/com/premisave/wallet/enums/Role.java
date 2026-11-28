@@ -10,5 +10,6 @@ public enum Role {
     ADMIN,
     OPERATIONS,
     FINANCE,
-    SUPPORT
+    SUPPORT,
+    TECHNICIAN
 }
