@@ -320,7 +320,11 @@ public class AdminWalletService {
                 tx.getAmount(),
                 tx.getCurrency() != null ? tx.getCurrency().name() : "KES",
                 tx.getDescription(),
-                tx.getCreatedAt()
+                tx.getCreatedAt(),
+                tx.getUserId(),
+                tx.getWalletId(),
+                tx.getReference(),
+                tx.getProviderReference()
         );
     }
 }
