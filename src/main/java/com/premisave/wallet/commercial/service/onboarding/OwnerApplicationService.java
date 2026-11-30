@@ -235,14 +235,18 @@ public class OwnerApplicationService {
         m.put("submittedVia", fromWallet ? "Premisave wallet" : "Developers team");
         m.put("source", fromWallet ? "WALLET" : "DEVELOPERS");
         m.put("editable", fromWallet && a.getStatus().editable());
-        // The document types still needed, so a list card can say what to upload without opening the application.
+        // What is still needed, so a list card can say what to do next without opening the application: the document
+        // types still to upload, and how many other items of the form are missing.
         if (a.getStatus().editable()) {
             List<String> pending = new ArrayList<>();
+            int otherItems = 0;
             for (Map<String, String> item : onboarding.missingFor(a)) {
                 String field = item.get("field");
                 if (field != null && field.startsWith("document:")) pending.add(field.substring("document:".length()));
+                else otherItems++;
             }
             m.put("pendingDocuments", pending);
+            m.put("missingItems", otherItems);
         }
         m.put("merchantNumber", a.getStatus() == OnboardingStatus.APPROVED ? a.getMerchantNumber() : null);
         m.put("productionStatus", a.getStatus() == OnboardingStatus.APPROVED
