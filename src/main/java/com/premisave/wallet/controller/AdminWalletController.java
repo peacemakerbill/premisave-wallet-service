@@ -51,19 +51,19 @@ public class AdminWalletController {
 
     /** Wrapped in PagedModel explicitly — same PageImpl serialization fix confirmed necessary in AdminFinanceController; this endpoint just never got it applied. */
     @GetMapping("/wallets")
-    public ResponseEntity<ApiResponse<PagedModel<WalletResponse>>> getAllWallets(Pageable pageable) {
-        PagedModel<WalletResponse> body = new PagedModel<>(adminWalletService.getAllWallets(pageable));
+    public ResponseEntity<ApiResponse<PagedModel<AdminWalletResponse>>> getAllWallets(Pageable pageable) {
+        PagedModel<AdminWalletResponse> body = new PagedModel<>(adminWalletService.getAllWallets(pageable));
         return ResponseEntity.ok(ApiResponse.success("Wallets retrieved successfully", body));
     }
 
     @GetMapping("/wallets/search")
-    public ResponseEntity<ApiResponse<List<WalletResponse>>> searchWallets(@RequestParam String query) {
+    public ResponseEntity<ApiResponse<List<AdminWalletResponse>>> searchWallets(@RequestParam String query) {
         return ResponseEntity.ok(ApiResponse.success("Wallets search results", 
                 adminWalletService.searchWallets(query)));
     }
 
     @GetMapping("/wallets/{userId}")
-    public ResponseEntity<ApiResponse<WalletResponse>> getWalletByUserId(@PathVariable String userId) {
+    public ResponseEntity<ApiResponse<AdminWalletResponse>> getWalletByUserId(@PathVariable String userId) {
         return ResponseEntity.ok(ApiResponse.success("Wallet retrieved", 
                 adminWalletService.getWalletByUserId(userId)));
     }

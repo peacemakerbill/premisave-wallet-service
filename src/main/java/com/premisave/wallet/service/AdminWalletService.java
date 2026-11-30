@@ -3,6 +3,8 @@ package com.premisave.wallet.service;
 import com.premisave.wallet.dto.*;
 import com.premisave.wallet.entity.Disbursement;
 import com.premisave.wallet.entity.ManualAdjustment;
+import com.premisave.wallet.entity.SavedCard;
+import com.premisave.wallet.entity.SavedCryptoAddress;
 import com.premisave.wallet.entity.Transaction;
 import com.premisave.wallet.entity.Wallet;
 import com.premisave.wallet.enums.Currency;
@@ -14,6 +16,8 @@ import com.premisave.wallet.exception.InsufficientFundsException;
 import com.premisave.wallet.exception.WalletNotFoundException;
 import com.premisave.wallet.repository.DisbursementRepository;
 import com.premisave.wallet.repository.ManualAdjustmentRepository;
+import com.premisave.wallet.repository.SavedCardRepository;
+import com.premisave.wallet.repository.SavedCryptoAddressRepository;
 import com.premisave.wallet.repository.TransactionRepository;
 import com.premisave.wallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
@@ -43,23 +47,149 @@ public class AdminWalletService {
     private final ManualAdjustmentRepository manualAdjustmentRepository;
     private final WalletService walletService;
     private final DisbursementService disbursementService;
+    private final SavedCardRepository savedCardRepository;
+    private final SavedCryptoAddressRepository savedCryptoAddressRepository;
+    private final DefaultCurrencyService defaultCurrencyService;
 
-    public Page<WalletResponse> getAllWallets(Pageable pageable) {
-        return walletRepository.findAll(pageable).map(this::mapToWalletResponse);
+    public Page<AdminWalletResponse> getAllWallets(Pageable pageable) {
+        Page<Wallet> page = walletRepository.findAll(pageable);
+        List<AdminWalletResponse> rows = summaries(page.getContent());
+        return new PageImpl<>(rows, pageable, page.getTotalElements());
     }
 
-    public List<WalletResponse> searchWallets(String query) {
-        return walletRepository.findAll().stream()
-                .filter(w -> w.getAccountNumber().toLowerCase().contains(query.toLowerCase()) ||
-                             w.getUserId().toLowerCase().contains(query.toLowerCase()))
-                .map(this::mapToWalletResponse)
+    /** Matches the account number, the person's id, the M-Pesa and Pochi numbers and the PayPal address. */
+    public List<AdminWalletResponse> searchWallets(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        List<Wallet> found = walletRepository.findAll().stream()
+                .filter(w -> contains(w.getAccountNumber(), q) || contains(w.getUserId(), q)
+                        || contains(w.getMpesaPhoneNumber(), q) || contains(w.getPochiPhoneNumber(), q)
+                        || contains(w.getPaypalEmail(), q) || contains(w.getPaypalConnectedEmail(), q))
                 .toList();
+        return summaries(found);
     }
 
-    public WalletResponse getWalletByUserId(String userId) {
+    public AdminWalletResponse getWalletByUserId(String userId) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found for userId: " + userId));
-        return mapToWalletResponse(wallet);
+        return detail(wallet);
+    }
+
+    private static boolean contains(String value, String q) {
+        return value != null && value.toLowerCase().contains(q);
+    }
+
+    /** Everything that comes from the wallet itself, plus the crypto addresses of all of them from one query. */
+    private List<AdminWalletResponse> summaries(List<Wallet> wallets) {
+        List<String> userIds = wallets.stream().map(Wallet::getUserId).filter(id -> id != null).distinct().toList();
+        Map<String, List<SavedCryptoAddress>> addresses = userIds.isEmpty()
+                ? Map.of()
+                : savedCryptoAddressRepository.findByUserIdIn(userIds).stream()
+                        .collect(Collectors.groupingBy(SavedCryptoAddress::getUserId));
+        return wallets.stream().map(w -> {
+            AdminWalletResponse r = summary(w);
+            applyAddresses(r, addresses.getOrDefault(w.getUserId(), List.of()));
+            return r;
+        }).toList();
+    }
+
+    private AdminWalletResponse detail(Wallet wallet) {
+        AdminWalletResponse r = summary(wallet);
+        List<SavedCard> cards = savedCardRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
+        r.setSavedCards(cards.stream()
+                .map(c -> new AdminWalletResponse.SavedCardView(c.getBrand(), c.getLast4(), c.isDefault(), c.getCreatedAt()))
+                .toList());
+        if (!cards.isEmpty()) {
+            r.setHasSavedCard(true);
+        }
+        applyAddresses(r, savedCryptoAddressRepository.findByUserIdOrderByCreatedAtDesc(wallet.getUserId()));
+
+        List<Transaction> transactions = transactionRepository.findByUserIdOrderByCreatedAtDesc(wallet.getUserId());
+        r.setTransactionCount((long) transactions.size());
+        r.setLastActivityAt(transactions.isEmpty() ? null : transactions.get(0).getCreatedAt());
+        BigDecimal in = BigDecimal.ZERO;
+        BigDecimal out = BigDecimal.ZERO;
+        for (Transaction t : transactions) {
+            if (t.getStatus() != TransactionStatus.COMPLETED || t.getAmount() == null) {
+                continue;
+            }
+            if (t.getType() == TransactionType.DEPOSIT) {
+                in = in.add(t.getAmount());
+            } else if (t.getType() == TransactionType.WITHDRAWAL || t.getType() == TransactionType.DISBURSEMENT) {
+                out = out.add(t.getAmount());
+            }
+        }
+        r.setTotalDeposited(in);
+        r.setTotalWithdrawn(out);
+        r.setLinkedCount(linked(r));
+        return r;
+    }
+
+    private AdminWalletResponse summary(Wallet w) {
+        AdminWalletResponse r = new AdminWalletResponse();
+        r.setId(w.getId());
+        r.setAccountNumber(w.getAccountNumber());
+        r.setUserId(w.getUserId());
+        r.setBalance(w.getBalance());
+        r.setCurrency(w.getCurrency() == null ? "USD" : w.getCurrency().name());
+        String chosen = DefaultCurrencyService.of(w);
+        r.setDefaultCurrency(chosen);
+        if (!DefaultCurrencyService.SYSTEM_DEFAULT.equals(chosen) && w.getBalance() != null) {
+            try {
+                r.setDefaultCurrencyBalance(defaultCurrencyService.convert(w.getBalance(), DefaultCurrencyService.SYSTEM_DEFAULT, chosen));
+            } catch (RuntimeException e) {
+                log.debug("No rate to show the balance in {}", chosen);
+            }
+        }
+        r.setFrozen(w.isFrozen());
+        r.setCreatedAt(w.getCreatedAt());
+        r.setUpdatedAt(w.getUpdatedAt());
+        r.setMpesaPhoneNumber(w.getMpesaPhoneNumber());
+        r.setPochiPhoneNumber(w.getPochiPhoneNumber());
+        r.setPaypalEmail(w.getPaypalEmail());
+        r.setPaypalConnected(w.getPaypalVaultId() != null);
+        r.setPaypalConnectedEmail(w.getPaypalConnectedEmail());
+        r.setStripeCustomerLinked(w.getStripeCustomerId() != null);
+        r.setHasSavedCard(w.getStripeDefaultPaymentMethodId() != null);
+        r.setCardBrand(w.getStripeCardBrand());
+        r.setCardLast4(w.getStripeCardLast4());
+        r.setStripeBankLinked(w.getStripeConnectedAccountId() != null);
+        r.setStripePayoutsEnabled(w.isStripePayoutsEnabled());
+        r.setStripeBankCountry(w.getStripeConnectedAccountCountry());
+        r.setStripeBankName(w.getStripeExternalBankName());
+        r.setStripeBankLast4(w.getStripeExternalBankLast4());
+        r.setFlutterwaveLinked(w.getFlutterwavePaymentMethodId() != null);
+        r.setFlutterwaveNetwork(w.getFlutterwavePaymentMethodNetwork());
+        r.setFlutterwavePhone(w.getFlutterwavePaymentMethodPhone());
+        r.setLinkedCount(linked(r));
+        return r;
+    }
+
+    private void applyAddresses(AdminWalletResponse r, List<SavedCryptoAddress> list) {
+        r.setCryptoAddressCount(list.size());
+        r.setCryptoAddresses(list.stream()
+                .map(a -> new AdminWalletResponse.CryptoAddressView(a.getCurrency(), a.getLabel(), preview(a.getAddress()), a.getCreatedAt()))
+                .toList());
+        r.setLinkedCount(linked(r));
+    }
+
+    /** The start and end of an address, enough to recognise it. */
+    private static String preview(String address) {
+        if (address == null || address.length() <= 14) {
+            return address;
+        }
+        return address.substring(0, 6) + "..." + address.substring(address.length() - 6);
+    }
+
+    private static int linked(AdminWalletResponse r) {
+        int n = 0;
+        if (r.getMpesaPhoneNumber() != null) n++;
+        if (r.getPochiPhoneNumber() != null) n++;
+        if (r.isPaypalConnected() || r.getPaypalEmail() != null) n++;
+        if (r.isHasSavedCard()) n++;
+        if (r.isStripeBankLinked()) n++;
+        if (r.isFlutterwaveLinked()) n++;
+        if (r.getCryptoAddressCount() > 0) n++;
+        return n;
     }
 
     public WalletResponse freezeWallet(String userId) {
@@ -299,17 +429,6 @@ public class AdminWalletService {
         tx.setDescription(description);
         tx.setReference(reference);
         return tx;
-    }
-
-    private WalletResponse mapToWalletResponse(Wallet wallet) {
-        WalletResponse response = new WalletResponse();
-        response.setId(wallet.getId());
-        response.setAccountNumber(wallet.getAccountNumber());
-        response.setUserId(wallet.getUserId());
-        response.setBalance(wallet.getBalance());
-        response.setCurrency(wallet.getCurrency());
-        response.setFrozen(wallet.isFrozen());
-        return response;
     }
 
     private TransactionResponse mapToTransactionResponse(Transaction tx) {
