@@ -25,6 +25,8 @@ public class OnboardingApplication {
     /** Its account number in lower case. The wallet owner finds the application by this. */
     @Indexed
     private String linkedWalletAccount;
+    /** WALLET when the wallet owner started it from the Premisave app. Empty when the developers team did. */
+    private String source;
     private List<OnboardingDocument> documents = new ArrayList<>();
     private List<ReturnItem> returnItems = new ArrayList<>();
     /** How many times the applicant has submitted. */
@@ -58,6 +60,8 @@ public class OnboardingApplication {
     public void setLinkedWalletId(String v) { this.linkedWalletId = v; }
     public String getLinkedWalletAccount() { return linkedWalletAccount; }
     public void setLinkedWalletAccount(String v) { this.linkedWalletAccount = v; }
+    public String getSource() { return source; }
+    public void setSource(String v) { this.source = v; }
     public List<OnboardingDocument> getDocuments() { return documents; }
     public void setDocuments(List<OnboardingDocument> v) { this.documents = v; }
     public List<ReturnItem> getReturnItems() { return returnItems; }

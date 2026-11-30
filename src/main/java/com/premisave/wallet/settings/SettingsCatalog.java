@@ -50,6 +50,7 @@ public class SettingsCatalog {
             SettingDef.number("mpesa.daraja.b2b.max-amount", "Largest payment to a business (KES)", "M-Pesa limits", "Payments above this are refused.", null, true),
             SettingDef.number("mpesa.daraja.b2-pochi.min-amount", "Smallest Pochi payment (KES)", "M-Pesa limits", "Payments below this are refused.", null, true),
             SettingDef.number("mpesa.daraja.b2-pochi.max-amount", "Largest Pochi payment (KES)", "M-Pesa limits", "Payments above this are refused.", null, true),
+            SettingDef.number("mpesa.daraja.b2c-hakikisha.max-checks-per-hour", "Name checks per person each hour", "M-Pesa limits", "How many phone numbers one person may check the registered name of in an hour.", "MPESA_B2C_HAKIKISHA_MAX_PER_HOUR", true),
             SettingDef.url("stripe.connect.return-url", "Stripe return address", "Providers", "Where Stripe sends a person after connecting a payout account.", "STRIPE_CONNECT_RETURN_URL", true),
             SettingDef.url("stripe.connect.refresh-url", "Stripe refresh address", "Providers", "Where Stripe sends a person when the connect link expired.", "STRIPE_CONNECT_REFRESH_URL", true),
             SettingDef.url("paypal.return-url", "PayPal return address", "Providers", "Where PayPal sends a person after approving.", "PAYPAL_RETURN_URL", true),
@@ -66,6 +67,8 @@ public class SettingsCatalog {
             SettingDef.feature("feature.stripe", "Stripe cards and accounts", "Customers can save cards, connect payout accounts and confirm Stripe deposits."),
             SettingDef.feature("feature.paypal", "PayPal", "Customers can link PayPal and confirm PayPal deposits."),
             SettingDef.feature("feature.flutterwave", "Flutterwave", "Customers can link Flutterwave and confirm Flutterwave deposits."),
+            SettingDef.feature("feature.phone-owner-check", "Phone number name check", "People can check the name registered on an M-Pesa number before using it."),
+            SettingDef.feature("feature.wallet-merchant-applications", "Merchant applications from the wallet", "Wallet owners can start, fill in and submit a merchant application from the Premisave app."),
             SettingDef.feature("feature.commercial-live", "Live payments API", "Merchants can use the live payments API."),
             SettingDef.feature("feature.commercial-sandbox", "Sandbox payments API", "Developers can use the sandbox payments API.")
     );
@@ -80,6 +83,10 @@ public class SettingsCatalog {
             new FeatureRoute("POST", "/wallet/deposit/paypal", "feature.paypal", "PayPal is switched off by an administrator for now."),
             new FeatureRoute("*", "/wallet/flutterwave", "feature.flutterwave", "Flutterwave is switched off by an administrator for now."),
             new FeatureRoute("POST", "/wallet/deposit/flutterwave", "feature.flutterwave", "Flutterwave is switched off by an administrator for now."),
+            new FeatureRoute("*", "/wallet/phone-owner", "feature.phone-owner-check", "The phone number name check is switched off by an administrator for now."),
+            new FeatureRoute("POST", "/wallet/merchant-applications", "feature.wallet-merchant-applications", "Merchant applications from the wallet are switched off by an administrator for now."),
+            new FeatureRoute("PUT", "/wallet/merchant-applications", "feature.wallet-merchant-applications", "Merchant applications from the wallet are switched off by an administrator for now."),
+            new FeatureRoute("DELETE", "/wallet/merchant-applications", "feature.wallet-merchant-applications", "Merchant applications from the wallet are switched off by an administrator for now."),
             new FeatureRoute("*", "/internal/commercial/v1/live", "feature.commercial-live", "The live payments API is switched off by an administrator for now."),
             new FeatureRoute("*", "/internal/commercial/v1/sandbox", "feature.commercial-sandbox", "The sandbox payments API is switched off by an administrator for now.")
     );

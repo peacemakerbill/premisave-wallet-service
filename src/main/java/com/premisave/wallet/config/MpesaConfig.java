@@ -32,6 +32,7 @@ public class MpesaConfig {
     private final Reversal reversal = new Reversal();
     private final B2Pochi b2Pochi = new B2Pochi();
     private final PullTransactions pullTransactions = new PullTransactions();
+    private final B2cHakikisha b2cHakikisha = new B2cHakikisha();
 
     public String baseUrl() {
         return "sandbox".equalsIgnoreCase(environment)
@@ -203,6 +204,34 @@ public class MpesaConfig {
      */
     public String queryOrgInfoUrl() {
         return baseUrl() + "/sfcverify/v1/query/info";
+    }
+
+    /**
+     * "B2C Hakikisha" returns the registered name of an M-Pesa customer for a phone number, with the middle and last names
+     * partly hidden by Safaricom, so a person can confirm a number before money is sent to it or the number is saved.
+     * Synchronous, needs no initiator or SecurityCredential, only the OAuth bearer token.
+     * See https://developer.safaricom.co.ke/apis/B2CHakikisha
+     */
+    @Data
+    public static class B2cHakikisha {
+        /** The organization shortcode sent with the lookup. Falls back to the B2C shortcode, then the root one. */
+        private String shortcode;
+        /** How many numbers one person may check in an hour, so the lookup cannot be used to scan for names. */
+        private int maxChecksPerHour = 20;
+    }
+
+    public String b2cHakikishaUrl() {
+        return baseUrl() + "/mpesa/b2c/hakikisha/v1/hakikisha";
+    }
+
+    /** The shortcode the name check is sent for, or null when none is configured. */
+    public String b2cHakikishaShortcode() {
+        for (String candidate : new String[] {b2cHakikisha.getShortcode(), b2c.getShortcode(), shortcode}) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate.trim();
+            }
+        }
+        return null;
     }
 
     // Registration of PullTransactions is a one-time step per shortcode —

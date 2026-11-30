@@ -1,6 +1,13 @@
 package com.premisave.wallet.commercial.service.onboarding;
 
+import com.premisave.wallet.commercial.config.properties.CommercialOnboardingProperties;
 import com.premisave.wallet.commercial.dto.Views;
+import com.premisave.wallet.commercial.dto.merchant.CreateMerchantRequest;
+import com.premisave.wallet.commercial.dto.onboarding.OnboardingFormRequest;
+import com.premisave.wallet.commercial.dto.onboarding.SubmitApplicationRequest;
+import com.premisave.wallet.commercial.dto.onboarding.WalletApplicationRequest;
+import com.premisave.wallet.commercial.entity.onboarding.Actor;
+import com.premisave.wallet.commercial.service.MerchantService;
 import com.premisave.wallet.commercial.dto.onboarding.OnboardingViews;
 import com.premisave.wallet.commercial.entity.onboarding.BusinessForm;
 import com.premisave.wallet.commercial.entity.onboarding.Director;
@@ -16,6 +23,7 @@ import com.premisave.wallet.commercial.repository.onboarding.OnboardingApplicati
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,13 +42,109 @@ public class OwnerApplicationService {
     private final MerchantProfileRepository merchants;
     private final OnboardingTimeline timeline;
     private final OnboardingService onboarding;
+    private final MerchantService merchantService;
+    private final CommercialOnboardingProperties props;
+    private final WalletDirectory wallets;
+
+    /** Marks an application the wallet owner started from the Premisave app. */
+    public static final String SOURCE_WALLET = "WALLET";
 
     public OwnerApplicationService(OnboardingApplicationRepository applications, MerchantProfileRepository merchants,
-                                   OnboardingTimeline timeline, OnboardingService onboarding) {
+                                   OnboardingTimeline timeline, OnboardingService onboarding, MerchantService merchantService,
+                                   CommercialOnboardingProperties props, WalletDirectory wallets) {
         this.applications = applications;
         this.merchants = merchants;
         this.timeline = timeline;
         this.onboarding = onboarding;
+        this.merchantService = merchantService;
+        this.props = props;
+        this.wallets = wallets;
+    }
+
+    // ---- Applications the owner makes from the Premisave app ----
+
+    /**
+     * Starts a merchant application for the signed in wallet owner. The business is added under an account of its own for
+     * this person (so it never mixes with a developer account), the wallet is linked to it, and the application opens as a
+     * draft for the owner to complete. The same business name and country cannot be started twice.
+     */
+    public Map<String, Object> create(String ownerEmail, String ownerUserId, WalletApplicationRequest req) {
+        if (ownerEmail == null || ownerEmail.isBlank() || ownerUserId == null || ownerUserId.isBlank()) {
+            throw CommercialException.invalidState("Sign in with your wallet to apply");
+        }
+        String account = ownerEmail.trim().toLowerCase(Locale.ROOT);
+        WalletDirectory.WalletRef wallet = wallets.find(account)
+                .orElseThrow(() -> CommercialException.validation("wallet", "open your Premisave wallet before applying"));
+        if (wallet.frozen()) {
+            throw CommercialException.validation("wallet", "your wallet is frozen, so an application cannot be started");
+        }
+        String contactEmail = req.contactEmail() == null || req.contactEmail().isBlank() ? account : req.contactEmail().trim();
+        String ownerAccountId = "wallet-" + ownerUserId.trim();
+        Map<String, Object> merchant = merchantService.create(new CreateMerchantRequest(ownerAccountId, req.businessName().trim(),
+                null, req.country(), contactEmail, req.contactPhone(), req.defaultCurrency(), null));
+        String merchantId = String.valueOf(merchant.get("merchantId"));
+        // Makes sure there is an application even for a merchant that was created before onboarding was switched on.
+        onboarding.start(merchantId);
+        onboarding.saveForm(merchantId, new OnboardingFormRequest(null, null, req.tradingName(), null, null, null, null, null,
+                null, null, null, null, req.contactName(), null, null, null, account, Boolean.FALSE, "Owner"),
+                Actor.applicant(ownerUserId));
+        OnboardingApplication a = applications.findByMerchantId(merchantId)
+                .orElseThrow(() -> new CommercialException(ErrorCode.APPLICATION_NOT_FOUND, "Application not found"));
+        a.setSource(SOURCE_WALLET);
+        applications.save(a);
+        return form(account, a.getApplicationId());
+    }
+
+    /** The whole application as its owner wrote it, with what is still missing. Only for applications made from the app. */
+    public Map<String, Object> form(String ownerEmail, String applicationId) {
+        OnboardingApplication a = ownApplication(ownerEmail, applicationId);
+        return OnboardingViews.application(a, false, props.requiredDocuments(), onboarding.missingFor(a));
+    }
+
+    public Map<String, Object> saveForm(String ownerEmail, String applicationId, OnboardingFormRequest req, String ownerUserId) {
+        OnboardingApplication a = ownApplication(ownerEmail, applicationId);
+        // The wallet link and "on behalf" are fixed when the application starts, so they cannot be changed from here.
+        OnboardingFormRequest safe = new OnboardingFormRequest(req.businessType(), req.registeredName(), req.tradingName(),
+                req.registrationNumber(), req.taxPin(), req.country(), req.city(), req.physicalAddress(), req.website(),
+                req.industry(), req.businessDescription(), req.expectedMonthlyVolumeUsd(), req.contactName(),
+                req.contactEmail(), req.contactPhone(), req.directors(), null, null, req.applicantRole());
+        return onboarding.saveForm(a.getMerchantId(), safe, Actor.applicant(ownerUserId));
+    }
+
+    public Map<String, Object> uploadDocument(String ownerEmail, String applicationId, String type, String fileName,
+                                              String contentType, String contentBase64, String ownerUserId) {
+        OnboardingApplication a = ownApplication(ownerEmail, applicationId);
+        if (contentBase64 == null || contentBase64.length() > props.maxDocumentBytes() * 4 / 3 + 16) {
+            throw CommercialException.validation("contentBase64",
+                    "is larger than " + (props.maxDocumentBytes() / (1024 * 1024)) + " MB once decoded");
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getMimeDecoder().decode(contentBase64);
+        } catch (IllegalArgumentException e) {
+            throw CommercialException.validation("contentBase64", "is not valid base64");
+        }
+        return onboarding.uploadDocument(a.getMerchantId(), type, fileName, contentType, bytes, Actor.applicant(ownerUserId));
+    }
+
+    public Map<String, Object> removeDocument(String ownerEmail, String applicationId, String documentId, String ownerUserId) {
+        OnboardingApplication a = ownApplication(ownerEmail, applicationId);
+        return onboarding.removeDocument(a.getMerchantId(), documentId, Actor.applicant(ownerUserId));
+    }
+
+    public Map<String, Object> submit(String ownerEmail, String applicationId, SubmitApplicationRequest req, String ownerUserId) {
+        OnboardingApplication a = ownApplication(ownerEmail, applicationId);
+        return onboarding.submit(a.getMerchantId(), req, Actor.applicant(ownerUserId));
+    }
+
+    /** An application of this wallet that the owner started from the app, so the owner may change it. */
+    private OnboardingApplication ownApplication(String ownerEmail, String applicationId) {
+        OnboardingApplication a = mine(ownerEmail).stream().filter(x -> x.getApplicationId().equals(applicationId)).findFirst()
+                .orElseThrow(() -> new CommercialException(ErrorCode.APPLICATION_NOT_FOUND, "Application not found"));
+        if (!SOURCE_WALLET.equals(a.getSource())) {
+            throw CommercialException.invalidState("This application was made by the developers team, so it is changed there");
+        }
+        return a;
     }
 
     /** Every application that names this wallet, newest first, in short form. */
@@ -122,13 +226,18 @@ public class OwnerApplicationService {
         m.put("status", a.getStatus().name());
         m.put("progress", OwnerProgress.of(a.getStatus()));
         m.put("appliedOnBehalf", a.getForm().isOnBehalf());
-        // Who filled the application in, so the app can show them with their picture. It always comes from the developers
-        // team: a developer applies for a business and names this wallet on the form.
+        // Who filled the application in, so the app can show them with their picture. It comes from the developers team
+        // (a developer applies for a business and names this wallet on the form) or from the wallet owner in the app.
         m.put("applicantName", a.getForm().getContactName());
         m.put("applicantEmail", a.getForm().getContactEmail());
         m.put("applicantRole", a.getForm().getApplicantRole());
-        m.put("submittedVia", "Developers team");
+        boolean fromWallet = SOURCE_WALLET.equals(a.getSource());
+        m.put("submittedVia", fromWallet ? "Premisave wallet" : "Developers team");
+        m.put("source", fromWallet ? "WALLET" : "DEVELOPERS");
+        m.put("editable", fromWallet && a.getStatus().editable());
         m.put("merchantNumber", a.getStatus() == OnboardingStatus.APPROVED ? a.getMerchantNumber() : null);
+        m.put("productionStatus", a.getStatus() == OnboardingStatus.APPROVED
+                ? merchants.findById(a.getMerchantId()).map(p -> p.statusFor(Environment.LIVE).name()).orElse(null) : null);
         m.put("submittedAt", Views.iso(a.getSubmittedAt()));
         m.put("decidedAt", Views.iso(a.getDecidedAt()));
         m.put("updatedAt", Views.iso(a.getUpdatedAt()));
