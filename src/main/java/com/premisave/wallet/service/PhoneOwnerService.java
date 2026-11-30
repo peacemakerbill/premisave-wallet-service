@@ -28,6 +28,9 @@ public class PhoneOwnerService {
 
     /** Thrown when a person has used all their checks for the hour. */
     public static class TooManyChecksException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
         public TooManyChecksException(String message) {
             super(message);
         }
