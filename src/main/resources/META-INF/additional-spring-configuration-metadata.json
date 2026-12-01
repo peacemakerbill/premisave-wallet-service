@@ -371,6 +371,17 @@
       "defaultValue": 250000
     },
     {
+      "name": "mpesa.daraja.b2c-hakikisha.shortcode",
+      "type": "java.lang.String",
+      "description": "Shortcode that asks Safaricom for the name registered on a phone number (B2C Hakikisha, env MPESA_B2C_HAKIKISHA_SHORTCODE). Empty uses the B2C shortcode, and if that is empty too, the main shortcode."
+    },
+    {
+      "name": "mpesa.daraja.b2c-hakikisha.max-checks-per-hour",
+      "type": "java.lang.Integer",
+      "description": "How many phone numbers one person may check the registered name of in an hour (PhoneOwnerService, env MPESA_B2C_HAKIKISHA_MAX_PER_HOUR), so the lookup cannot be used to scan numbers for names. An administrator can change it in the app settings.",
+      "defaultValue": 20
+    },
+    {
       "name": "mpesa.daraja.pull-transactions.shortcode",
       "type": "java.lang.String",
       "description": "M-Pesa organization shortcode whose C2B transactions are being pulled for reconciliation.",
@@ -408,6 +419,16 @@
       "name": "stripe.webhook-secret",
       "type": "java.lang.String",
       "description": "Stripe platform webhook signing secret (whsec_*) — verifies /payments/stripe/webhook (deposits, saved cards). Found in Stripe Dashboard → Webhooks → your platform endpoint → Signing secret. Distinct from stripe.connect.webhook-secret below, which is a separate destination for events on connected accounts."
+    },
+    {
+      "name": "stripe.card-setup.success-url",
+      "type": "java.lang.String",
+      "description": "Where Stripe sends the browser after a card is saved on Stripe's own card page (STRIPE_CARD_SETUP_SUCCESS_URL). Empty uses frontend.url followed by /?card=saved. The app also checks on its own, so the card is saved whether or not this page loads."
+    },
+    {
+      "name": "stripe.card-setup.cancel-url",
+      "type": "java.lang.String",
+      "description": "Where Stripe sends the browser when the person leaves the card page without saving a card (STRIPE_CARD_SETUP_CANCEL_URL). Empty uses frontend.url followed by /?card=cancelled."
     },
     {
       "name": "stripe.connect.refresh-url",
