@@ -10202,6 +10202,97 @@
         }
       ],
       "description": "Called by the Developer Service for a signed in Premisave staff member. The reads need only the internal key; every step that changes something needs the three actor headers."
+    },
+    {
+      "name": "More endpoints",
+      "item": [
+        {
+          "name": "Commercial developer",
+          "item": [
+            {
+              "name": "List developers",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-API-Key",
+                    "value": "{{internal_api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_provisioning}}/developers",
+                  "host": [
+                    "{{base_provisioning}}"
+                  ],
+                  "path": [
+                    "developers"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "example",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "example",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "0",
+                      "disabled": true
+                    },
+                    {
+                      "key": "size",
+                      "value": "20",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`GET /internal/commercial/v1/developers`\n\nq is matched anywhere in the email, username, full name or company name, or against the developer id exactly. status narrows the list to PENDING, ACTIVE or DISABLED accounts. Newest accounts come first.\n\nQuery: `q` (optional), `status` (optional), `page` (optional), `size` (optional).\n\nAdded by `tool/postman_sync.py` from the controller. Edit it freely: it is not changed again."
+              },
+              "response": []
+            },
+            {
+              "name": "Get developers status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-API-Key",
+                    "value": "{{internal_api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_provisioning}}/developers/status",
+                  "host": [
+                    "{{base_provisioning}}"
+                  ],
+                  "path": [
+                    "developers",
+                    "status"
+                  ]
+                },
+                "description": "`GET /internal/commercial/v1/developers/status`\n\nTells the screen whether developers can be searched right now, so it can show a notice before anyone types. Always answers 200: data.online says whether the developer service is up and accepted the wallet's key, data.state is ONLINE, OFFLINE, TIMEOUT, REJECTED, ERROR or NOT_CONFIGURED, and data.mess\n\nAdded by `tool/postman_sync.py` from the controller. Edit it freely: it is not changed again."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
     }
   ],
   "event": [
