@@ -1622,6 +1622,16 @@ Real, currently-known gaps and follow-ups, not commitments:
 - [ ] Premisave app screens for wallet consents (`/wallet/consents`)
 - [ ] Optimistic locking on onboarding steps, and retries for failed onboarding emails
 
+<!-- deploy-kit:begin -->
+## Deploy
+
+Runs the same way on Coolify (self hosted), Docker Compose, Render, Heroku, Fly.io and Railway. The step by step guide is [deploy/README.md](deploy/README.md); every setting is in [deploy/env/production.env.example](deploy/env/production.env.example). To run all Premisave services together on Coolify, use `deploy/platform` in the [premisave-ai-service](https://github.com/peacemakerbill/premisave-ai-service) repository.
+
+```bash
+docker compose up --build        # local
+```
+<!-- deploy-kit:end -->
+
 ## Contributing
 
 This is a proprietary service for the Premisave platform. If you have been granted access to contribute:
