@@ -7,6 +7,8 @@ Requests for every endpoint of the Wallet service, and the environment that goes
 | `Premisave_Wallet_Service.postman_collection.json` | The requests of the Wallet service |
 | `Premisave_Wallet_Local.postman_environment.json` | Its local environment |
 | `Premisave_Commercial_API.postman_collection.json` | The requests of the Wallet service for merchants and payment providers |
+| `premisave-backend.postman_collection.json` | Every service in one collection, including the wallet commercial API |
+| `premisave-local.postman_environment.json` | The environment of that collection |
 
 ## Use
 
