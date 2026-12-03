@@ -19,6 +19,29 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /**
+     * A deposit or withdrawal asked for a payment gateway an administrator switched off. 503 with a code the app recognises, who
+     * is affected, when it is expected back and which gateways still work, so the app can say it properly instead of showing an error.
+     */
+    @ExceptionHandler(com.premisave.wallet.gateway.GatewayUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleGatewayUnavailable(com.premisave.wallet.gateway.GatewayUnavailableException ex) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("success", false);
+        body.put("code", "GATEWAY_UNAVAILABLE");
+        body.put("message", ex.getMessage());
+        body.put("gateway", ex.gateway().name());
+        body.put("gatewayLabel", ex.gateway().label());
+        body.put("direction", ex.direction().name());
+        body.put("reasonKind", ex.reasonKind());
+        body.put("reopenAt", ex.reopenAt() == null ? null : ex.reopenAt().toString());
+        java.util.List<String> alternatives = new java.util.ArrayList<>();
+        for (com.premisave.wallet.gateway.Gateway g : ex.alternatives()) {
+            alternatives.add(g.name());
+        }
+        body.put("alternatives", alternatives);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
+
     @ExceptionHandler(WalletNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleWalletNotFound(WalletNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

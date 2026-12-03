@@ -58,6 +58,7 @@ public class DepositService {
     private final FlutterwaveDepositService flutterwaveDepositService;
     private final NowPaymentsDepositService nowPaymentsDepositService;
     private final DefaultCurrencyService defaultCurrencyService;
+    private final com.premisave.wallet.gateway.GatewayService gatewayService;
 
     public PaymentResponse initiateDeposit(String userId, String userEmail, DepositRequest request) {
         Wallet wallet = walletRepository.findByUserId(userId)
@@ -69,6 +70,8 @@ public class DepositService {
 
         String provider = request.getProvider() != null ? request.getProvider().toUpperCase() : "MPESA";
         String idempotencyKey = UUID.randomUUID().toString();
+
+        gatewayService.requireOpen(provider, com.premisave.wallet.gateway.GatewayDirection.DEPOSIT);
 
         useDefaultCurrency(wallet, request, provider);
 

@@ -33,6 +33,17 @@ spring:
 email:
   support: ${SUPPORT_EMAIL:thepeacemakerske@gmail.com}
 
+# Payment gateway switches (Finance, Payment methods in the app).
+gateway:
+  # Staff addresses that are always emailed when a gateway is switched off or on, separated by commas. The person who
+  # made the switch is emailed as well.
+  staff-emails: ${GATEWAY_STAFF_EMAILS:}
+  notice:
+    # "People who used the gateway lately" means in this many days.
+    recent-days: ${GATEWAY_NOTICE_RECENT_DAYS:90}
+  # How often gateways that have a switch-back time are checked, in milliseconds.
+  auto-reopen-check-ms: ${GATEWAY_AUTO_REOPEN_CHECK_MS:60000}
+
 server:
   port: 8084
 

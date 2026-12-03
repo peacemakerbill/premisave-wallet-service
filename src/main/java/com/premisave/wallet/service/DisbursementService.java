@@ -81,6 +81,7 @@ public class DisbursementService {
     private final CommissionService commissionService;
     private final DisbursementTransactionRecorder disbursementTransactionRecorder;
     private final DefaultCurrencyService defaultCurrencyService;
+    private final com.premisave.wallet.gateway.GatewayService gatewayService;
 
     // ─── User-facing disbursement (phone / PayPal / Stripe / Flutterwave / NOWPayments) ───
 
@@ -112,6 +113,11 @@ public class DisbursementService {
         // meaning an omitted reference reached checkIdempotency as null
         // instead of ever getting the fallback that's specifically meant
         // to protect this check.
+        // A gateway an administrator switched off refuses before anything is recorded, so the person can try again with the
+        // same reference once it is back, or pick another method.
+        gatewayService.requireOpen(request.getProvider() != null ? request.getProvider().toUpperCase() : "MPESA",
+                com.premisave.wallet.gateway.GatewayDirection.WITHDRAWAL);
+
         String reference = request.getReference() != null ? request.getReference() : UUID.randomUUID().toString();
         idempotencyService.checkIdempotency(reference);
 
@@ -330,6 +336,7 @@ public class DisbursementService {
 
     public DisbursementResponse processB2PochiPayment(String initiatedByUserId,
                                                         com.premisave.wallet.dto.B2PochiRequest request) {
+        gatewayService.requireOpen("MPESA", com.premisave.wallet.gateway.GatewayDirection.WITHDRAWAL);
         return mpesaDisbursementService.processB2PochiPayment(initiatedByUserId, request);
     }
 

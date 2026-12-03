@@ -268,6 +268,41 @@ public class EmailService {
                 "Your payment of " + amount + " " + currency + " went through.", vars);
     }
 
+    private static final String NOTICE_FOOTNOTE =
+            "You are receiving this email because you have a Premisave wallet. This is an automated message, please do not reply.";
+
+    /**
+     * Sends one prepared notice to many people, one email each so nobody sees anyone else's address. The body is built by the
+     * caller and wrapped once. A short pause between emails keeps the mail server from refusing a long run. A failure for one
+     * address is logged and the rest still go out.
+     */
+    @Async
+    public void sendNotice(java.util.Collection<String> recipients, String subject, String preheader, String bodyHtml) {
+        String html = EmailLayout.wrap(PRODUCT, subject, preheader, NOTICE_FOOTNOTE, bodyHtml);
+        int sent = 0;
+        for (String to : recipients) {
+            if (to == null || to.isBlank()) {
+                continue;
+            }
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+                helper.setTo(to);
+                helper.setSubject(subject);
+                helper.setText(html, true);
+                mailSender.send(message);
+                sent++;
+                Thread.sleep(40);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (Exception e) {
+                log.error("Failed to send notice '{}' to {}", subject, to, e);
+            }
+        }
+        log.info("Notice '{}' sent to {} of {} people", subject, sent, recipients.size());
+    }
+
     private void send(String toEmail, String subject, String templateName, String preheader, Map<String, String> vars) {
         if (toEmail == null || toEmail.isBlank()) {
             log.warn("Skipping email '{}' — no recipient email address available", subject);

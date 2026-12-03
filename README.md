@@ -49,6 +49,7 @@
 - [Configuration reference](#configuration-reference)
 - [API reference](#api-reference)
 - [Testing with Postman or curl](#testing-with-postman-or-curl)
+- [Payment gateway switches](#payment-gateway-switches)
 - [Admin and financial reporting](#admin-and-financial-reporting)
 - [Data model](#data-model)
 - [Commercial API (payment service provider)](#commercial-api-payment-service-provider)
@@ -93,6 +94,7 @@ It was built for the Premisave platform's own microservice ecosystem (alongside 
 | **Admin financial reporting** | Daily reports, all-time system summary, balance overview, and gateway reconciliation, all normalized to USD. |
 | **Automated email notifications** | Deposit, disbursement, transfer, and payment confirmations with resolved sender and recipient names. |
 | **Dual authentication model** | JWT for end users, a shared internal API key for service-to-service calls from the rest of the Premisave ecosystem. |
+| **Payment gateway switches** | Administrators and finance switch M-Pesa, PayPal, Stripe, Flutterwave and crypto off and on, for deposits, withdrawals or both, with a message for customers, an optional switch-back time, email notices and a history. |
 | **Rate limiting** | Token-bucket request throttling via Bucket4j. |
 | **Commercial payment service provider API** | Merchants collect payments, pay out singly or in bulk, check beneficiary names, settle, refund, handle disputes and bill subscribers over the same rails, with a sandbox and a live environment. |
 | **Merchant onboarding** | Application form, document upload to a local or network (NAS) folder, review by finance, operations and admin staff, return for correction, approval, emails and a timeline. |
@@ -491,6 +493,7 @@ The service **refuses to start** if `INTERNAL_API_KEY` is missing, by design.
 | Onboarding document storage | `STORAGE_MODE`, `STORAGE_ROOT`, `STORAGE_NETWORK_PROTOCOL`, `STORAGE_NETWORK_HOST`, `STORAGE_NETWORK_SHARE`, `STORAGE_NETWORK_MOUNT_PATH`, `STORAGE_NETWORK_DIRECTORY`, `STORAGE_NETWORK_REQUIRE_MOUNT` (`COMMERCIAL_ONBOARDING_STORAGE_PATH` is the old name for `STORAGE_ROOT` and still works) |
 | Payment links | `COMMERCIAL_LINKS_CHECKOUT_BASE_URL`, `COMMERCIAL_LINKS_SANDBOX_CHECKOUT_BASE_URL` |
 | Email footer | `SUPPORT_EMAIL`, the support address printed in every email, default `thepeacemakerske@gmail.com` |
+| Payment gateway switches | `GATEWAY_STAFF_EMAILS` (comma separated, optional), `GATEWAY_NOTICE_RECENT_DAYS` (default 90), `GATEWAY_AUTO_REOPEN_CHECK_MS` (default 60000) |
 | Commercial rails | `COMMERCIAL_MPESA_ENABLED`, `COMMERCIAL_MPESA_CALLBACK_BASE_URL`, `COMMERCIAL_MPESA_CALLBACK_SECRET`, `COMMERCIAL_STRIPE_ENABLED`, `COMMERCIAL_STRIPE_PUBLISHABLE_KEY`, `COMMERCIAL_STRIPE_WEBHOOK_SECRET`, `COMMERCIAL_PAYPAL_ENABLED`, `COMMERCIAL_FLUTTERWAVE_ENABLED`, `COMMERCIAL_NOWPAYMENTS_ENABLED`, `COMMERCIAL_PREMISAVE_ENABLED` |
 
 #### Commercial settings by feature
@@ -877,6 +880,38 @@ curl -s -H "X-API-Key: $INTERNAL_API_KEY" "$BASE/internal/accounts?page=0&size=2
 The commercial API has its own Postman collection (about 140 requests) and live and sandbox environments in `postman/`.
 
 **Collection variables worth saving in Postman:** `base_url_wallet`, `internal_api_key`, `jwt_token`, `test_user_id`, `test_recipient_email`.
+
+## Payment gateway switches
+
+A problem with one provider should not stop the rest of the wallet. Each gateway (`MPESA`, `PAYPAL`, `STRIPE`, `FLUTTERWAVE`, `NOWPAYMENTS`) can be switched off on its own, for deposits, for withdrawals or for both. Administrators and finance can switch; operations can look. A gateway nobody touched is open.
+
+**What is stopped.** Only new deposits (`POST /wallet/deposit`) and new withdrawals (`POST /disbursements`, `POST /disbursements/b2pochi`). A deposit that was already paid at the provider and is being confirmed, and every provider callback and webhook, still go through, so nobody's money is left unrecorded. The answer for a stopped request is `503` with `code: GATEWAY_UNAVAILABLE`, the gateway, the direction, the reason, `reopenAt` and the `alternatives` that still work. The check runs before the idempotency reference is used, so the same request can be sent again when the gateway is back.
+
+**What staff choose for a gateway**
+
+| Option | Meaning |
+|---|---|
+| Deposits and withdrawals | Switched separately, so a gateway can keep paying out while it does not take new money. |
+| Reason | `OUTAGE`, `MAINTENANCE`, `SLOW`, `SECURITY` or `OTHER`. Shown to customers as a short heading. |
+| Message | Up to 300 characters, shown to customers and put in the email. |
+| Switch back on at | Optional. The gateway opens by itself at that time (checked every minute, `GATEWAY_AUTO_REOPEN_CHECK_MS`) and the time is shown to customers as when to expect it back. |
+| Email customers | `NONE`, `RECENT` (people who deposited or withdrew through the gateway in the last `GATEWAY_NOTICE_RECENT_DAYS`, default 90) or `ALL` (every wallet owner). The app shows how many people that is before it is sent. |
+| Email when it is back | Sends a second notice to the same people when the gateway opens. |
+| Alert staff | Emails the addresses in `GATEWAY_STAFF_EMAILS` and the person who made the switch. On by default. |
+| Send the notice now | The customer email goes out only when this is ticked while switching off, so editing the message later does not email people again. `POST /admin/gateways/{code}/notify` sends it again on purpose. |
+
+Every switch is kept in a history (who, when, what, how many people were emailed).
+
+| Call | Who | What |
+|---|---|---|
+| `GET /wallet/gateways` | any signed in person | The state of every gateway: `available`, `depositsOpen`, `withdrawalsOpen`, `reasonLabel`, `message`, `reopenAt`, `since` and the alternatives. Nothing about who switched it. |
+| `GET /admin/gateways` | staff | Full state of every gateway, `canChange`, `recentDays`, `staffAddressesConfigured`. |
+| `PUT /admin/gateways/{code}` | admin, finance | Saves one gateway. Body: `depositsOpen`, `withdrawalsOpen`, `reasonKind`, `message`, `reopenAt` (ISO 8601), `notifyCustomers`, `notifyOnReopen`, `alertStaff`, `sendNotice`. |
+| `GET /admin/gateways/{code}/audience?scope=RECENT` | staff | How many people a notice would reach. |
+| `POST /admin/gateways/{code}/notify` | admin, finance | Sends the customer notice again for a gateway that is still off. |
+| `GET /admin/gateways/events?gateway=MPESA&limit=50` | staff | The history. |
+
+Not covered: customers paying a paybill directly through M-Pesa C2B cannot be refused, and the commercial payments API has its own per-rail switches (`COMMERCIAL_*_ENABLED`).
 
 ## Admin and financial reporting
 
