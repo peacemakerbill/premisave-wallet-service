@@ -9,6 +9,8 @@ import java.util.List;
  */
 public class GatewayUnavailableException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     private final transient Gateway gateway;
     private final transient GatewayDirection direction;
     private final String reasonKind;
