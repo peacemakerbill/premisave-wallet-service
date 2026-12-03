@@ -3,6 +3,7 @@ package com.premisave.wallet.commercial.rail.paypal;
 import com.premisave.wallet.commercial.enums.ResultCode;
 import com.premisave.wallet.commercial.enums.TxStatus;
 import com.premisave.wallet.commercial.rail.RailOutcome;
+import com.premisave.wallet.commercial.util.JsonValues;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -137,25 +138,14 @@ public final class PaypalMapper {
         };
     }
 
-    @SuppressWarnings("unchecked")
     static Map<String, Object> firstCapture(Map<String, Object> order) {
-        Object units = order.get("purchase_units");
-        if (units instanceof List<?> ul && !ul.isEmpty() && ul.get(0) instanceof Map<?, ?> unit) {
-            Object payments = unit.get("payments");
-            if (payments instanceof Map<?, ?> p) {
-                Object captures = p.get("captures");
-                if (captures instanceof List<?> cl && !cl.isEmpty() && cl.get(0) instanceof Map<?, ?> cap) {
-                    return (Map<String, Object>) cap;
-                }
-            }
-        }
-        return Map.of();
+        Map<String, Object> unit = JsonValues.firstMap(order.get("purchase_units"));
+        Map<String, Object> payments = JsonValues.asMap(unit.get("payments"));
+        return JsonValues.firstMap(payments.get("captures"));
     }
 
-    @SuppressWarnings("unchecked")
     static Map<String, Object> map(Map<String, Object> parent, String key) {
-        Object v = parent == null ? null : parent.get(key);
-        return v instanceof Map<?, ?> ? (Map<String, Object>) v : Map.of();
+        return JsonValues.asMap(parent == null ? null : parent.get(key));
     }
 
     static String text(Map<String, Object> map, String key) {

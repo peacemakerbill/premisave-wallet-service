@@ -7,8 +7,9 @@ import org.springframework.http.HttpStatus;
  * person using the app and goes back to them as it is. What the provider really said is kept in {@link #getDetail()}
  * for the log, so nothing useful is lost and no stack trace is printed for a problem that is not a bug.
  */
-@SuppressWarnings("serial")
 public class PaymentProviderException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
 
     private final String provider;
     private final String detail;

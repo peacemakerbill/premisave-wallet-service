@@ -3,6 +3,7 @@ package com.premisave.wallet.commercial.rail.mpesa;
 import com.premisave.wallet.commercial.config.properties.CommercialMpesaProperties;
 import com.premisave.wallet.commercial.enums.ResultCode;
 import com.premisave.wallet.commercial.rail.RailException;
+import com.premisave.wallet.commercial.util.JsonValues;
 import com.premisave.wallet.config.MpesaConfig;
 import com.premisave.wallet.service.MpesaSecurityCredentialService;
 import com.premisave.wallet.service.MpesaTokenService;
@@ -191,7 +192,6 @@ public class MpesaDarajaClient {
 
     // ---------------------------------------------------------------- plumbing
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> post(String path, Map<String, Object> body) {
         String token;
         try {
@@ -225,7 +225,7 @@ public class MpesaDarajaClient {
             throw new Unconfirmed("M-Pesa answered " + response.statusCode());
         }
         try {
-            Map<String, Object> parsed = raw.isBlank() ? new LinkedHashMap<>() : json.readValue(raw, Map.class);
+            Map<String, Object> parsed = raw.isBlank() ? new LinkedHashMap<>() : json.readValue(raw, JsonValues.OBJECT);
             return parsed == null ? new LinkedHashMap<>() : parsed;
         } catch (RuntimeException e) {
             throw new Unconfirmed("M-Pesa answered with something unreadable (HTTP " + response.statusCode() + ")");

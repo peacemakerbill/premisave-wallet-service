@@ -1,6 +1,7 @@
 package com.premisave.wallet.commercial.rail.mpesa.c2b;
 
 import com.premisave.wallet.commercial.rail.mpesa.MpesaCallbackSigner;
+import com.premisave.wallet.commercial.util.JsonValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -79,9 +80,8 @@ public class MpesaC2bController {
         return body;
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> parse(String raw) {
-        Map<String, Object> m = raw == null || raw.isBlank() ? null : json.readValue(raw, Map.class);
+        Map<String, Object> m = raw == null || raw.isBlank() ? null : json.readValue(raw, JsonValues.OBJECT);
         return m == null ? Map.of() : m;
     }
 }

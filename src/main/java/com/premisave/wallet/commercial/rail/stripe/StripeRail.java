@@ -20,6 +20,7 @@ import com.premisave.wallet.commercial.rail.RailRefundMode;
 import com.premisave.wallet.commercial.rail.RailResponse;
 import com.premisave.wallet.commercial.rail.RefundCommand;
 import com.premisave.wallet.commercial.rail.http.ProviderHttp;
+import com.premisave.wallet.commercial.util.JsonValues;
 import com.premisave.wallet.commercial.util.Money;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -301,13 +302,8 @@ public class StripeRail implements PaymentRail {
         query.put("query", "metadata['commercial_tx']:'" + tx.getId() + "'");
         StripeApi.Result r = api.get("/v1/payment_intents/search", query);
         if (!r.ok()) return null;
-        Object data = r.body().get("data");
-        if (data instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> first) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> pi = (Map<String, Object>) first;
-            return pi;
-        }
-        return null;
+        Map<String, Object> pi = JsonValues.firstMap(r.body().get("data"));
+        return pi.isEmpty() ? null : pi;
     }
 
     /**

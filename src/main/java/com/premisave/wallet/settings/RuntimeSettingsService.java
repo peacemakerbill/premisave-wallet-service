@@ -58,7 +58,6 @@ public class RuntimeSettingsService {
     private final Set<String> pendingRestart = ConcurrentHashMap.newKeySet();
     private volatile Instant startedAt = Instant.now();
 
-    @SuppressWarnings("unchecked")
     public RuntimeSettingsService(RuntimeSettingRepository repository, SettingsCatalog catalog,
                                   ConfigurableEnvironment environment, ApplicationEventPublisher publisher,
                                   ApplicationContext context) {
@@ -68,8 +67,9 @@ public class RuntimeSettingsService {
         this.publisher = publisher;
         this.context = context;
         PropertySource<?> existing = environment.getPropertySources().get(RuntimeSettingsBootListener.SOURCE_NAME);
-        if (existing != null && existing.getSource() instanceof Map<?, ?> map) {
-            this.live = (Map<String, Object>) map;
+        if (existing instanceof MapPropertySource shared) {
+            // The boot listener built it as a MapPropertySource, so its map is already typed.
+            this.live = shared.getSource();
         } else {
             this.live = new ConcurrentHashMap<>();
             environment.getPropertySources().addFirst(new MapPropertySource(RuntimeSettingsBootListener.SOURCE_NAME, live));

@@ -12,6 +12,7 @@ import com.premisave.wallet.commercial.repository.dispute.DisputeRepository;
 import com.premisave.wallet.commercial.service.billing.CredentialSetup;
 import com.premisave.wallet.commercial.service.billing.PaymentMethodService;
 import com.premisave.wallet.commercial.service.dispute.DisputeService;
+import com.premisave.wallet.commercial.util.JsonValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -82,8 +83,7 @@ public class StripeWebhookController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
         try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> event = json.readValue(raw, Map.class);
+            Map<String, Object> event = json.readValue(raw, JsonValues.OBJECT);
             handle(StripeMapper.text(event, "type"), StripeMapper.map(StripeMapper.map(event, "data"), "object"));
         } catch (RuntimeException e) {
             log.error("Could not process a Stripe webhook", e);

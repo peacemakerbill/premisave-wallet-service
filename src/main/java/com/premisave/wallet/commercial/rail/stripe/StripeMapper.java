@@ -3,6 +3,7 @@ package com.premisave.wallet.commercial.rail.stripe;
 import com.premisave.wallet.commercial.enums.ResultCode;
 import com.premisave.wallet.commercial.enums.TxStatus;
 import com.premisave.wallet.commercial.rail.RailOutcome;
+import com.premisave.wallet.commercial.util.JsonValues;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -121,10 +122,8 @@ public final class StripeMapper {
 
     // ------------------------------------------------------------------ plumbing
 
-    @SuppressWarnings("unchecked")
     static Map<String, Object> map(Map<String, Object> parent, String key) {
-        Object v = parent == null ? null : parent.get(key);
-        return v instanceof Map<?, ?> ? (Map<String, Object>) v : Map.of();
+        return JsonValues.asMap(parent == null ? null : parent.get(key));
     }
 
     static String text(Map<String, Object> map, String key) {

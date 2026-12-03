@@ -14,8 +14,10 @@ package com.premisave.wallet.exception;
  * c2b_url_deletion.java) before retrying registration — Safaricom
  * doesn't support overwriting an existing registration in place.
  */
-@SuppressWarnings("serial")
 public class C2BUrlsAlreadyRegisteredException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
+
     public C2BUrlsAlreadyRegisteredException(String message) {
         super(message);
     }

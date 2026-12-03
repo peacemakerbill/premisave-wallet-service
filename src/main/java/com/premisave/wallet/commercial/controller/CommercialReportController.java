@@ -5,6 +5,7 @@ import com.premisave.wallet.commercial.security.CommercialContext;
 import com.premisave.wallet.commercial.security.CommercialContextHolder;
 import com.premisave.wallet.commercial.service.report.ReconciliationService;
 import com.premisave.wallet.commercial.service.report.ReportService;
+import com.premisave.wallet.commercial.util.JsonValues;
 import com.premisave.wallet.commercial.util.ReportCsv;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -75,11 +76,10 @@ public class CommercialReportController {
                 .body(body);
     }
 
-    @SuppressWarnings("unchecked")
     private static String exceptionsCsv(Map<String, Object> report) {
         List<String> rows = new ArrayList<>();
         rows.add("type,objectId,amount,ledgerAmount,note");
-        for (Map<String, Object> e : (List<Map<String, Object>>) report.get("exceptions")) {
+        for (Map<String, Object> e : JsonValues.asMaps(report.get("exceptions"))) {
             rows.add(String.join(",", ReportCsv.cell(String.valueOf(e.get("type"))), ReportCsv.cell(String.valueOf(e.get("objectId"))),
                     ReportCsv.cell(String.valueOf(e.get("amount"))),
                     ReportCsv.cell(e.get("ledgerAmount") == null ? "" : String.valueOf(e.get("ledgerAmount"))),

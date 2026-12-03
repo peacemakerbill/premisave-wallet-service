@@ -17,12 +17,11 @@ public final class ReportCsv {
         return String.join("\n", rows) + "\n";
     }
 
-    @SuppressWarnings("unchecked")
     private static void walk(String prefix, Map<String, Object> map, List<String> rows) {
         for (Map.Entry<String, Object> e : map.entrySet()) {
             String name = prefix.isEmpty() ? e.getKey() : prefix + "." + e.getKey();
             if (e.getValue() instanceof Map<?, ?> nested) {
-                walk(name, (Map<String, Object>) nested, rows);
+                walk(name, JsonValues.asMap(nested), rows);
             } else {
                 rows.add(cell(name) + "," + cell(e.getValue() == null ? "" : String.valueOf(e.getValue())));
             }

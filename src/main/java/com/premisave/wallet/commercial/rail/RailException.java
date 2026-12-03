@@ -7,8 +7,9 @@ import com.premisave.wallet.commercial.enums.ResultCode;
  * provider (safe to report as 503, nothing was debited). REJECTED means the
  * provider refused it with a reason.
  */
-@SuppressWarnings("serial")
 public class RailException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
 
     public enum Kind { UNAVAILABLE, REJECTED }
 

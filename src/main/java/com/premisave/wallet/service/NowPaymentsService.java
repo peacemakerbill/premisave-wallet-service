@@ -526,14 +526,12 @@ public class NowPaymentsService {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private Object deepSortKeys(Object node) {
-        if (node instanceof Map) {
+        if (node instanceof Map<?, ?> map) {
             Map<String, Object> sorted = new TreeMap<>();
-            ((Map<String, Object>) node).forEach((k, v) -> sorted.put(k, deepSortKeys(v)));
+            map.forEach((k, v) -> sorted.put(String.valueOf(k), deepSortKeys(v)));
             return sorted;
-        } else if (node instanceof List) {
-            List<Object> list = (List<Object>) node;
+        } else if (node instanceof List<?> list) {
             List<Object> result = new ArrayList<>(list.size());
             for (Object item : list) {
                 result.add(deepSortKeys(item));

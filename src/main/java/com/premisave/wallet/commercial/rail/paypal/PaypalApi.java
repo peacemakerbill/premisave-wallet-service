@@ -2,6 +2,7 @@ package com.premisave.wallet.commercial.rail.paypal;
 
 import com.premisave.wallet.commercial.config.properties.CommercialRailsProperties;
 import com.premisave.wallet.commercial.rail.http.ProviderHttp;
+import com.premisave.wallet.commercial.util.JsonValues;
 import com.premisave.wallet.service.PaypalService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -74,12 +75,11 @@ public class PaypalApi {
         return h;
     }
 
-    @SuppressWarnings("unchecked")
     private Result parse(ProviderHttp.Reply reply) {
         Map<String, Object> body = new LinkedHashMap<>();
         if (reply.body() != null && !reply.body().isBlank()) {
             try {
-                Map<String, Object> parsed = json.readValue(reply.body(), Map.class);
+                Map<String, Object> parsed = json.readValue(reply.body(), JsonValues.OBJECT);
                 if (parsed != null) body = parsed;
             } catch (RuntimeException e) {
                 // Unreadable body: the status still tells the story.

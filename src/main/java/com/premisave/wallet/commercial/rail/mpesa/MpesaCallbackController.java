@@ -5,6 +5,7 @@ import com.premisave.wallet.commercial.enums.TxType;
 import com.premisave.wallet.commercial.rail.RailOutcome;
 import com.premisave.wallet.commercial.rail.RailResultSink;
 import com.premisave.wallet.commercial.service.CommercialTransactionStore;
+import com.premisave.wallet.commercial.util.JsonValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -118,22 +119,17 @@ public class MpesaCallbackController {
         return paid == null || tx.get().getNativeAmount().compareTo(paid) == 0;
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> parse(String raw) {
-        Map<String, Object> m = raw == null || raw.isBlank() ? null : json.readValue(raw, Map.class);
+        Map<String, Object> m = raw == null || raw.isBlank() ? null : json.readValue(raw, JsonValues.OBJECT);
         return m == null ? Map.of() : m;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> child(Map<String, Object> parent, String key) {
-        Object v = parent.get(key);
-        return v instanceof Map<?, ?> ? (Map<String, Object>) v : Map.of();
+        return JsonValues.asMap(parent.get(key));
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> items(Map<String, Object> parent, String key) {
-        Object v = parent.get(key);
-        return v instanceof List<?> ? (List<Map<String, Object>>) v : List.of();
+        return JsonValues.asMaps(parent.get(key));
     }
 
     private static String text(Map<String, Object> map, String key) {
